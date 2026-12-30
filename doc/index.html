@@ -1,1 +1,808 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#05080D" />
+  <title>Honda Brio i-VTEC — Live Cockpit Tracker</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root {
+      --bg: #05080D;
+      --panel: rgba(12, 19, 29, 0.94);
+      --card: #0D1623;
+      --border: #1F2E40;
+      --cyan: #38BDF8;
+      --cyan-soft: rgba(56, 189, 248, 0.16);
+      --red: #EF4444;
+      --red-soft: rgba(239, 68, 68, 0.18);
+      --green: #34D399;
+      --amber: #F59E0B;
+      --text: #F8FAFC;
+      --muted: #94A3B8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      width: 100%; height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+    }
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      width: 100%;
+    }
+    /* TOP BEVELED COCKPIT HEADER */
+    header {
+      background: linear-gradient(180deg, #131D2B 0%, #090F17 100%);
+      border-bottom: 1px solid #26384D;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      z-index: 1000;
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.55);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+    .h-badge {
+      width: 30px; height: 26px;
+      border: 1.8px solid var(--red);
+      border-radius: 6px;
+      display: grid; place-items: center;
+      color: var(--red);
+      font-weight: 900;
+      font-size: 14px;
+      box-shadow: 0 0 10px rgba(239, 68, 68, 0.35);
+      flex-shrink: 0;
+    }
+    .brand-title {
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      white-space: nowrap;
+    }
+    .brand-sub {
+      font-size: 10px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 185px;
+    }
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .status-pill {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      padding: 5px 9px;
+      border-radius: 999px;
+      background: #0A111A;
+      border: 1px solid var(--border);
+    }
+    .dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: #64748B;
+    }
+    .dot.live {
+      background: var(--green);
+      box-shadow: 0 0 10px var(--green);
+      animation: pulse 1.6s infinite;
+    }
+    .dot.demo {
+      background: var(--amber);
+      box-shadow: 0 0 8px var(--amber);
+    }
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.35); opacity: 0.65; }
+    }
+    .icon-btn {
+      background: #101A27;
+      border: 1px solid #283A50;
+      color: var(--text);
+      width: 32px; height: 32px;
+      border-radius: 8px;
+      font-size: 15px;
+      cursor: pointer;
+      display: grid; place-items: center;
+    }
+    /* MAP AREA */
+    .map-wrap {
+      position: relative;
+      flex: 1;
+      min-height: 220px;
+      background: #070C13;
+    }
+    #map {
+      width: 100%;
+      height: 100%;
+      background: #070C13;
+    }
+    /* Dark Cockpit CSS filter applied ONLY when Dark OSM layer is active */
+    .dark-tiles .leaflet-tile-pane {
+      filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(94%) saturate(85%);
+    }
+    .map-fab-col {
+      position: absolute;
+      right: 10px;
+      top: 10px;
+      z-index: 800;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .fab {
+      background: rgba(11, 18, 28, 0.92);
+      border: 1px solid #283C52;
+      color: var(--text);
+      padding: 7px 10px;
+      border-radius: 9px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      text-align: center;
+      box-shadow: 0 3px 10px rgba(0,0,0,0.45);
+    }
+    .fab.active {
+      border-color: var(--cyan);
+      color: var(--cyan);
+      background: rgba(14, 38, 59, 0.92);
+    }
+    /* FLOATING SPEED + GEAR MINI HUD ON MAP */
+    .speed-hud {
+      position: absolute;
+      left: 10px;
+      top: 10px;
+      z-index: 800;
+      background: rgba(9, 14, 22, 0.90);
+      border: 1px solid #263A50;
+      border-left: 3px solid var(--red);
+      border-radius: 12px;
+      padding: 8px 12px;
+      backdrop-filter: blur(8px);
+      min-width: 96px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.55);
+    }
+    .speed-val {
+      font-size: 28px;
+      font-weight: 900;
+      line-height: 1;
+      letter-spacing: -0.02em;
+    }
+    .speed-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 2px;
+    }
+    .speed-unit { font-size: 10px; color: var(--muted); font-weight: 700; }
+    .gear-badge {
+      font-size: 13px;
+      font-weight: 900;
+      color: var(--red);
+      text-shadow: 0 0 8px rgba(239, 68, 68, 0.65);
+    }
+    /* CAR MARKER */
+    .car-pin {
+      position: relative;
+      width: 30px; height: 30px;
+      display: grid; place-items: center;
+    }
+    .car-ring {
+      position: absolute;
+      width: 30px; height: 30px;
+      border-radius: 50%;
+      background: rgba(56, 189, 248, 0.25);
+      border: 1.5px solid rgba(56, 189, 248, 0.7);
+      animation: radar 2s infinite;
+    }
+    .car-arrow {
+      width: 18px; height: 18px;
+      background: var(--red);
+      border: 2px solid #FFFFFF;
+      border-radius: 50% 50% 50% 2px;
+      transform: rotate(135deg);
+      box-shadow: 0 0 12px rgba(239, 68, 68, 0.9);
+    }
+    @keyframes radar {
+      0% { transform: scale(0.75); opacity: 0.9; }
+      100% { transform: scale(1.75); opacity: 0; }
+    }
+    /* BOTTOM TELEMETRY SHEET */
+    .sheet {
+      background: var(--panel);
+      border-top: 1px solid #25364A;
+      padding: 10px 12px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      z-index: 1000;
+      max-height: 46dvh;
+      overflow-y: auto;
+    }
+    .banner {
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      color: #FCD34D;
+      border-radius: 9px;
+      padding: 7px 10px;
+      font-size: 11px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .banner button {
+      background: #F59E0B;
+      color: #090F17;
+      border: none;
+      border-radius: 6px;
+      padding: 5px 9px;
+      font-size: 10px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 7px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 7px 8px;
+    }
+    .card-k {
+      font-size: 9px;
+      color: var(--muted);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      font-weight: 700;
+    }
+    .card-v {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--text);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .card-v.cyan { color: var(--cyan); }
+    .card-v.green { color: var(--green); }
+    .card-v.amber { color: var(--amber); }
+    .card-s {
+      font-size: 9px;
+      color: #64748B;
+      margin-top: 1px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .controls {
+      display: flex;
+      gap: 7px;
+      align-items: center;
+    }
+    select, .btn {
+      background: #101A27;
+      color: var(--text);
+      border: 1px solid #26384D;
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    select { flex: 1; min-width: 0; }
+    .btn { cursor: pointer; white-space: nowrap; }
+    .btn.primary { border-color: rgba(56, 189, 248, 0.55); color: var(--cyan); }
+    .btn.green { border-color: rgba(52, 211, 153, 0.55); color: var(--green); }
+    /* SETTINGS MODAL */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 5, 10, 0.78);
+      backdrop-filter: blur(6px);
+      z-index: 2000;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 100%;
+      max-width: 420px;
+      background: #0D1623;
+      border: 1px solid #2B3F56;
+      border-radius: 14px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.7);
+    }
+    .modal h2 { font-size: 15px; letter-spacing: 0.04em; }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field label { font-size: 11px; color: var(--muted); font-weight: 700; }
+    .field input, .field select {
+      width: 100%;
+      background: #070C14;
+      border: 1px solid #25364A;
+      color: var(--text);
+      padding: 9px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+    }
+    .modal-actions {
+      display: flex;
+      gap: 8px;
+      justify-content: flex-end;
+      margin-top: 4px;
+    }
+    .hint { font-size: 11px; color: var(--muted); line-height: 1.4; }
+  </style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <div class="h-badge">H</div>
+      <div style="min-width:0">
+        <div class="brand-title">HONDA BRIO i-VTEC</div>
+        <div class="brand-sub" id="lastUpdated">Configure URL or tap Demo</div>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="status-pill">
+        <div class="dot" id="statusDot"></div>
+        <span id="statusText">OFFLINE</span>
+      </div>
+      <button class="icon-btn" id="btnSettings" title="Tracker Settings">⚙</button>
+    </div>
+  </header>
 
+  <div class="map-wrap dark-tiles" id="mapWrap">
+    <div id="map"></div>
+
+    <div class="speed-hud">
+      <div class="speed-val" id="hudSpeed">--</div>
+      <div class="speed-row">
+        <span class="speed-unit">KM/H</span>
+        <span class="gear-badge" id="hudGear">N</span>
+      </div>
+    </div>
+
+    <div class="map-fab-col">
+      <button class="fab active" id="btnFollow">Follow: ON</button>
+      <button class="fab" id="btnLayer">Map: Dark</button>
+      <button class="fab" id="btnGmaps">Navigate</button>
+    </div>
+  </div>
+
+  <div class="sheet">
+    <div class="banner" id="setupBanner">
+      <span>Paste your Google Apps Script <b>/exec</b> URL in ⚙ to go live.</span>
+      <button id="btnDemoQuick">Preview Demo</button>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <div class="card-k">Trip / Odo</div>
+        <div class="card-v cyan" id="valTrip">-- km</div>
+        <div class="card-s" id="valOdo">ODO --</div>
+      </div>
+      <div class="card">
+        <div class="card-k">Engine / OBD</div>
+        <div class="card-v amber" id="valEngine">-- °C</div>
+        <div class="card-s" id="valRpm">RPM --</div>
+      </div>
+      <div class="card">
+        <div class="card-k">Fuel / Mileage</div>
+        <div class="card-v green" id="valFuel">--</div>
+        <div class="card-s" id="valKmpl">km/L --</div>
+      </div>
+      <div class="card">
+        <div class="card-k">Weather / AQI</div>
+        <div class="card-v" id="valWx">--</div>
+        <div class="card-s" id="valAqi">AQI --</div>
+      </div>
+      <div class="card">
+        <div class="card-k">Route Stats</div>
+        <div class="card-v cyan" id="valMaxSpd">Max --</div>
+        <div class="card-s" id="valPts">0 points</div>
+      </div>
+      <div class="card">
+        <div class="card-k">Audio DSP</div>
+        <div class="card-v" id="valDsp">--</div>
+        <div class="card-s" id="valEngState">Standby</div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <select id="dayFilter">
+        <option value="ALL">All Last 5 Days</option>
+      </select>
+      <button class="btn primary" id="btnRefresh">Refresh</button>
+      <button class="btn green" id="btnGpx">GPX</button>
+    </div>
+  </div>
+</div>
+
+<!-- SETTINGS MODAL -->
+<div class="modal-backdrop" id="settingsModal">
+  <div class="modal">
+    <h2>Live Tracker Configuration</h2>
+    <div class="hint">
+      Paste the Google Apps Script Web App <b>/exec</b> URL deployed from your Google Sheet. Saved locally on this phone.
+    </div>
+    <div class="field">
+      <label for="inpUrl">Google Apps Script /exec URL</label>
+      <input id="inpUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
+    </div>
+    <div class="field">
+      <label for="inpKey">Optional Secret Key (leave blank if none)</label>
+      <input id="inpKey" type="text" placeholder="Optional PIN matching Apps Script" />
+    </div>
+    <div class="field">
+      <label for="inpPoll">Live Refresh Interval (Low-Data Control)</label>
+      <select id="inpPoll">
+        <option value="10000">Every 10 seconds (Live)</option>
+        <option value="20000">Every 20 seconds (Low Data)</option>
+        <option value="30000">Every 30 seconds (Ultra Low)</option>
+      </select>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" id="btnLoadDemo">Load Demo</button>
+      <button class="btn" id="btnCloseModal">Cancel</button>
+      <button class="btn primary" id="btnSaveSettings">Save & Connect</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+  // Optional: hardcode your Apps Script URL here if hosting on GitHub Pages
+  const DEFAULT_API_URL = "";
+  const DEFAULT_SECRET  = "";
+
+  const LS_URL  = "brio_tracker_url";
+  const LS_KEY  = "brio_tracker_key";
+  const LS_POLL = "brio_tracker_poll";
+
+  let apiUrl  = localStorage.getItem(LS_URL)  || DEFAULT_API_URL;
+  let apiKey  = localStorage.getItem(LS_KEY)  || DEFAULT_SECRET;
+  let pollMs  = parseInt(localStorage.getItem(LS_POLL) || "10000", 10);
+  let pollTimer = null;
+  let demoMode = false;
+
+  // Map setup (default: Baidyabati / Hooghly, West Bengal)
+  const map = L.map("map", { zoomControl: false }).setView([22.7912, 88.3270], 13);
+
+  const osmLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    attribution: "&copy; OpenStreetMap",
+    maxZoom: 19
+  });
+  const satLayer = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+    attribution: "&copy; Esri",
+    maxZoom: 19
+  });
+
+  // 0 = Dark Cockpit (CSS-inverted OSM), 1 = Street OSM, 2 = Satellite
+  let layerMode = 0;
+  osmLayer.addTo(map);
+
+  const mapWrap = document.getElementById("mapWrap");
+  const btnLayer = document.getElementById("btnLayer");
+  btnLayer.addEventListener("click", () => {
+    layerMode = (layerMode + 1) % 3;
+    if (layerMode === 0) {
+      if (map.hasLayer(satLayer)) map.removeLayer(satLayer);
+      if (!map.hasLayer(osmLayer)) osmLayer.addTo(map);
+      mapWrap.classList.add("dark-tiles");
+      btnLayer.textContent = "Map: Dark";
+    } else if (layerMode === 1) {
+      if (map.hasLayer(satLayer)) map.removeLayer(satLayer);
+      if (!map.hasLayer(osmLayer)) osmLayer.addTo(map);
+      mapWrap.classList.remove("dark-tiles");
+      btnLayer.textContent = "Map: Street";
+    } else {
+      if (map.hasLayer(osmLayer)) map.removeLayer(osmLayer);
+      if (!map.hasLayer(satLayer)) satLayer.addTo(map);
+      mapWrap.classList.remove("dark-tiles");
+      btnLayer.textContent = "Map: Sat";
+    }
+  });
+
+  let followCar = true;
+  const btnFollow = document.getElementById("btnFollow");
+  btnFollow.addEventListener("click", () => {
+    followCar = !followCar;
+    btnFollow.textContent = followCar ? "Follow: ON" : "Follow: OFF";
+    btnFollow.classList.toggle("active", followCar);
+    if (followCar && latestPoint) {
+      map.setView([latestPoint.lat, latestPoint.lon], Math.max(map.getZoom(), 15), { animate: true });
+    }
+  });
+  map.on("dragstart", () => {
+    if (followCar) {
+      followCar = false;
+      btnFollow.textContent = "Follow: OFF";
+      btnFollow.classList.remove("active");
+    }
+  });
+
+  let allPoints = [];
+  let latestPoint = null;
+  let carMarker = null;
+  let routeLine = null;
+  let firstFit = true;
+
+  const el = id => document.getElementById(id);
+
+  function makeCarIcon(headingDeg, isLive) {
+    const rot = (headingDeg || 0) - 45;
+    return L.divIcon({
+      className: "",
+      html: `<div class="car-pin">${isLive ? '<div class="car-ring"></div>' : ''}<div class="car-arrow" style="transform:rotate(${rot}deg)"></div></div>`,
+      iconSize: [30, 30],
+      iconAnchor: [15, 15]
+    });
+  }
+
+  function updateDayOptions(points) {
+    const sel = el("dayFilter");
+    const prev = sel.value;
+    const days = [...new Set(points.map(p => p.day).filter(Boolean))].sort().reverse();
+    sel.innerHTML = '<option value="ALL">All Last 5 Days</option>';
+    days.forEach(d => {
+      const o = document.createElement("option");
+      o.value = d;
+      o.textContent = d;
+      sel.appendChild(o);
+    });
+    if (days.includes(prev)) sel.value = prev;
+  }
+
+  function render() {
+    const selectedDay = el("dayFilter").value;
+    const pts = selectedDay === "ALL" ? allPoints : allPoints.filter(p => p.day === selectedDay);
+
+    if (routeLine) {
+      map.removeLayer(routeLine);
+      routeLine = null;
+    }
+    if (pts.length > 1) {
+      routeLine = L.polyline(pts.map(p => [p.lat, p.lon]), {
+        color: "#38BDF8",
+        weight: 4,
+        opacity: 0.88
+      }).addTo(map);
+      if (firstFit && !followCar) {
+        map.fitBounds(routeLine.getBounds(), { padding: [32, 32] });
+        firstFit = false;
+      }
+    }
+
+    // Route stats
+    let maxSpd = 0, sumSpd = 0;
+    pts.forEach(p => {
+      const s = Number(p.spd) || 0;
+      if (s > maxSpd) maxSpd = s;
+      sumSpd += s;
+    });
+    const avgSpd = pts.length ? Math.round(sumSpd / pts.length) : 0;
+    el("valMaxSpd").textContent = `Max ${maxSpd} km/h`;
+    el("valPts").textContent = `${pts.length} pts • Avg ${avgSpd}`;
+
+    if (!latestPoint && allPoints.length > 0) {
+      latestPoint = allPoints[allPoints.length - 1];
+    }
+    if (!latestPoint) return;
+
+    const ageSec = Math.round((Date.now() - latestPoint.t) / 1000);
+    const isLive = demoMode || ageSec <= 120;
+
+    el("statusDot").className = "dot " + (demoMode ? "demo" : (isLive ? "live" : ""));
+    el("statusText").textContent = demoMode ? "DEMO" : (isLive ? "LIVE" : "PARKED");
+
+    const dt = new Date(latestPoint.t);
+    el("lastUpdated").textContent = (demoMode ? "Demo telemetry • " : "Updated ") +
+      dt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+    el("hudSpeed").textContent = Math.round(latestPoint.spd || 0);
+    el("hudGear").textContent = latestPoint.gear || "N";
+
+    el("valTrip").textContent = (latestPoint.trip !== undefined ? Number(latestPoint.trip).toFixed(1) : "--") + " km";
+    el("valOdo").textContent = latestPoint.odo ? `ODO ${Number(latestPoint.odo).toLocaleString()} km` : "ODO --";
+
+    el("valEngine").textContent = latestPoint.cool !== null && latestPoint.cool !== undefined ? `${latestPoint.cool}°C` : "No OBD";
+    el("valRpm").textContent = latestPoint.rpm !== null && latestPoint.rpm !== undefined ? `${latestPoint.rpm} RPM` : (latestPoint.eng ? "Engine ON" : "Engine OFF");
+
+    el("valFuel").textContent = latestPoint.fuel !== null && latestPoint.fuel !== undefined ? `${latestPoint.fuel}%` : "OBD N/A";
+    const kmplTxt = latestPoint.kmpl ? `${latestPoint.kmpl} km/L` : "-- km/L";
+    const rngTxt  = latestPoint.rng  ? ` • ${latestPoint.rng} km` : "";
+    el("valKmpl").textContent = kmplTxt + rngTxt;
+
+    el("valWx").textContent = (latestPoint.temp !== null && latestPoint.temp !== undefined ? `${latestPoint.temp}°C ` : "") + (latestPoint.wx || "--");
+    el("valAqi").textContent = latestPoint.aqi !== null && latestPoint.aqi !== undefined ? `AQI ${latestPoint.aqi}` : "AQI --";
+
+    el("valDsp").textContent = (latestPoint.dsp || "ATMOS 30Hz").replace("ATMOS ", "");
+    el("valEngState").textContent = latestPoint.eng ? "Ignition + Engine" : "ACC / Parked";
+
+    const icon = makeCarIcon(latestPoint.hdg, isLive);
+    if (!carMarker) {
+      carMarker = L.marker([latestPoint.lat, latestPoint.lon], { icon }).addTo(map);
+    } else {
+      carMarker.setLatLng([latestPoint.lat, latestPoint.lon]);
+      carMarker.setIcon(icon);
+    }
+    carMarker.bindPopup(
+      `<b>Honda Brio i-VTEC</b><br>` +
+      `Speed: <b>${latestPoint.spd} km/h</b> (${latestPoint.gear || "N"})<br>` +
+      `Coords: ${latestPoint.lat.toFixed(5)}, ${latestPoint.lon.toFixed(5)}<br>` +
+      `${dt.toLocaleString()}`
+    );
+
+    if (followCar) {
+      map.setView([latestPoint.lat, latestPoint.lon], Math.max(map.getZoom(), 15), { animate: true });
+    }
+  }
+
+  async function fetchLive() {
+    if (!apiUrl) {
+      el("setupBanner").style.display = "flex";
+      return;
+    }
+    el("setupBanner").style.display = "none";
+    demoMode = false;
+    try {
+      const sep = apiUrl.includes("?") ? "&" : "?";
+      const url = apiUrl + sep + "days=5" + (apiKey ? "&key=" + encodeURIComponent(apiKey) : "");
+      const res = await fetch(url, { redirect: "follow", cache: "no-store" });
+      const data = await res.json();
+      if (!data.ok) {
+        el("statusDot").className = "dot";
+        el("statusText").textContent = "AUTH ERR";
+        el("lastUpdated").textContent = data.error || "Check secret key";
+        return;
+      }
+      allPoints = (data.points || []).filter(p => !isNaN(p.lat) && !isNaN(p.lon));
+      latestPoint = data.latest || (allPoints.length ? allPoints[allPoints.length - 1] : null);
+      updateDayOptions(allPoints);
+      render();
+    } catch (err) {
+      el("statusDot").className = "dot";
+      el("statusText").textContent = "OFFLINE";
+      el("lastUpdated").textContent = "Cannot reach Google Sheet URL";
+    }
+  }
+
+  function loadDemoData() {
+    demoMode = true;
+    el("setupBanner").style.display = "none";
+    const now = Date.now();
+    const today = new Date(now).toISOString().slice(0, 10);
+    const coords = [
+      [22.7912, 88.3270, 0, "N", 42],
+      [22.7945, 88.3252, 28, "D2", 52],
+      [22.7990, 88.3228, 46, "D3", 64],
+      [22.8045, 88.3204, 62, "D4", 76],
+      [22.8102, 88.3186, 74, "D4", 82],
+      [22.8165, 88.3172, 68, "D4", 84]
+    ];
+    allPoints = coords.map((c, i) => ({
+      t: now - (coords.length - 1 - i) * 15000,
+      day: today,
+      lat: c[0], lon: c[1], hdg: 342,
+      spd: c[2], gear: c[3],
+      trip: +(i * 0.7).toFixed(1), odo: 69397 + i * 0.7,
+      rpm: c[2] === 0 ? 780 : Math.round(c[2] * 36),
+      cool: c[4], fuel: 64, kmpl: 17.4, rng: 390,
+      temp: 24, wx: "CLEAR", aqi: 42,
+      dsp: "ATMOS 30Hz • CABIN", eng: true
+    }));
+    latestPoint = allPoints[allPoints.length - 1];
+    followCar = true;
+    btnFollow.textContent = "Follow: ON";
+    btnFollow.classList.add("active");
+    updateDayOptions(allPoints);
+    render();
+  }
+
+  function exportGpx() {
+    const selectedDay = el("dayFilter").value;
+    const pts = selectedDay === "ALL" ? allPoints : allPoints.filter(p => p.day === selectedDay);
+    if (!pts.length) return alert("No GPS points to export yet.");
+    const lines = [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<gpx version="1.1" creator="HondaBrioWebTracker">',
+      '<trk><name>Honda Brio ' + selectedDay + '</name><trkseg>'
+    ];
+    pts.forEach(p => {
+      lines.push(`<trkpt lat="${p.lat}" lon="${p.lon}"><time>${new Date(p.t).toISOString()}</time><desc>${p.spd} km/h</desc></trkpt>`);
+    });
+    lines.push('</trkseg></trk></gpx>');
+    const blob = new Blob([lines.join("\n")], { type: "application/gpx+xml" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `brio_trip_${selectedDay}.gpx`;
+    a.click();
+  }
+
+  // Controls
+  el("dayFilter").addEventListener("change", () => {
+    followCar = false;
+    btnFollow.textContent = "Follow: OFF";
+    btnFollow.classList.remove("active");
+    render();
+    if (routeLine) map.fitBounds(routeLine.getBounds(), { padding: [30, 30] });
+  });
+  el("btnRefresh").addEventListener("click", () => demoMode ? loadDemoData() : fetchLive());
+  el("btnGpx").addEventListener("click", exportGpx);
+  el("btnGmaps").addEventListener("click", () => {
+    if (!latestPoint) return alert("Waiting for car location first.");
+    window.open(`https://www.google.com/maps/search/?api=1&query=${latestPoint.lat},${latestPoint.lon}`, "_blank");
+  });
+
+  // Settings Modal
+  const modal = el("settingsModal");
+  el("btnSettings").addEventListener("click", () => {
+    el("inpUrl").value = apiUrl;
+    el("inpKey").value = apiKey;
+    el("inpPoll").value = String(pollMs);
+    modal.classList.add("open");
+  });
+  el("btnCloseModal").addEventListener("click", () => modal.classList.remove("open"));
+  el("btnLoadDemo").addEventListener("click", () => { modal.classList.remove("open"); loadDemoData(); });
+  el("btnDemoQuick").addEventListener("click", loadDemoData);
+  el("btnSaveSettings").addEventListener("click", () => {
+    apiUrl = el("inpUrl").value.trim();
+    apiKey = el("inpKey").value.trim();
+    pollMs = parseInt(el("inpPoll").value, 10) || 10000;
+    localStorage.setItem(LS_URL, apiUrl);
+    localStorage.setItem(LS_KEY, apiKey);
+    localStorage.setItem(LS_POLL, String(pollMs));
+    modal.classList.remove("open");
+    restartPolling();
+    fetchLive();
+  });
+
+  function restartPolling() {
+    if (pollTimer) clearInterval(pollTimer);
+    pollTimer = setInterval(() => {
+      if (!demoMode && apiUrl) fetchLive();
+    }, pollMs);
+  }
+
+  if (apiUrl) {
+    fetchLive();
+    restartPolling();
+  }
+</script>
+</body>
+</html>
