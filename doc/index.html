@@ -681,24 +681,42 @@
     el("setupBanner").style.display = "none";
     demoMode = false;
     try {
-      const sep = apiUrl.includes("?") ? "&" : "?";
-      const url = apiUrl + sep + "days=5" + (apiKey ? "&key=" + encodeURIComponent(apiKey) : "");
-      const res = await fetch(url, { redirect: "follow", cache: "no-store" });
-      const data = await res.json();
+      const cleanBase = apiUrl.trim();
+      const sep = cleanBase.includes("?") ? "&" : "?";
+      const url = cleanBase + sep + "days=5"
+        + (apiKey ? "&key=" + encodeURIComponent(apiKey.trim()) : "")
+        + "&_t=" + Date.now();
+      const res = await fetch(url, { method: "GET", redirect: "follow" });
+      const text = await res.text();
+      let data;
+      try {
+        data = JSON.parse(text);
+      } catch (parseErr) {
+        el("statusDot").className = "dot";
+        el("statusText").textContent = "ACCESS ERR";
+        el("lastUpdated").textContent = "Set Apps Script access to 'Anyone'";
+        return;
+      }
       if (!data.ok) {
         el("statusDot").className = "dot";
         el("statusText").textContent = "AUTH ERR";
-        el("lastUpdated").textContent = data.error || "Check secret key";
+        el("lastUpdated").textContent = data.error || "Check secret key (3977)";
         return;
       }
       allPoints = (data.points || []).filter(p => !isNaN(p.lat) && !isNaN(p.lon));
       latestPoint = data.latest || (allPoints.length ? allPoints[allPoints.length - 1] : null);
       updateDayOptions(allPoints);
+      if (!latestPoint) {
+        el("statusDot").className = "dot live";
+        el("statusText").textContent = "READY";
+        el("lastUpdated").textContent = "Connected • Waiting for car GPS";
+        return;
+      }
       render();
     } catch (err) {
       el("statusDot").className = "dot";
       el("statusText").textContent = "OFFLINE";
-      el("lastUpdated").textContent = "Cannot reach Google Sheet URL";
+      el("lastUpdated").textContent = "Blocked (check Deploy: Anyone) • " + (err && err.message ? err.message : "Network");
     }
   }
 
