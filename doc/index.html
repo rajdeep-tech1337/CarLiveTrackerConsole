@@ -1098,30 +1098,124 @@
     renderAlertLog();
   });
 
-  function inferEngineState(pt, allPts) {
-    const spd = Math.round(Number(pt.spd) || 0);
+  function formatAge(ageSec) {
+    if (ageSec < 60) return `${Math.max(0, ageSec)}s ago`;
+    const mins = Math.floor(ageSec / 60);
+    if (mins < 60) return `${mins}m ago`;
+    const hrs = Math.floor(mins / 60);
+    const remM = mins % 60;
+    return remM > 0 ? `${hrs}h ${remM}m ago` : `${hrs}h ago`;
+  }
+
+  /**
+   * Live + Stale Signal Compensation Logic:
+   * - Compensates for sudden ACC power-off (e.g. v26 APK stopping mid-drive at 25 km/h)
+   *   so stale telemetry (>4 min) automatically resets to 0 km/h, Gear P, PARKED / OFF.
+   * - Between 2-4 min without signal, shows SIGNAL LOST instead of fake live speed.
+   * - While LIVE (<=2 min), compensates raw GPS jitter by checking actual displacement
+   *   across recent points and holds IDLING for 3 min at traffic stops.
+   */
+  function compensateLiveState(pt, allPts) {
+    const rawSpd = Math.round(Number(pt.spd) || 0);
+    const rawGear = pt.gear || "N";
+    const ageSec = demoMode ? 0 : Math.max(0, Math.round((Date.now() - pt.t) / 1000));
+    const ageTxt = formatAge(ageSec);
     const hasObdRpm = pt.rpm !== null && pt.rpm !== undefined && pt.rpm >= 0;
 
-    // 1. Trust OBD if connected
-    if (hasObdRpm) {
-      if (pt.rpm > 450) return { on: true, label: "ENGINE ON", src: "OBD" };
-      if (pt.rpm === 0 && spd < 3) return { on: false, label: "PARKED / OFF", src: "OBD" };
+    // CASE A: Signal stale > 4 min (240s) -> Auto-Parked Compensation
+    if (!demoMode && ageSec > 240) {
+      return {
+        isLive: false,
+        isStale: true,
+        statusText: "PARKED",
+        dotClass: "",
+        spd: 0,
+        rawSpd,
+        gear: "P",
+        engOn: false,
+        engLabel: "PARKED / OFF",
+        engSub: `Auto-parked (no signal ${ageTxt})`,
+        spdNote: rawSpd > 0 ? `Last fix: ${rawSpd} km/h (${ageTxt})` : `Parked (${ageTxt})`
+      };
     }
 
-    // 2. Trust explicit engine flag if set
-    if (Boolean(pt.eng)) return { on: true, label: "ENGINE ON", src: "ACC/ENG" };
+    // CASE B: Signal gap 2-4 min (120-240s) -> Brief Signal Loss / Coasting
+    if (!demoMode && ageSec > 120) {
+      return {
+        isLive: false,
+        isStale: true,
+        statusText: "NO SIGNAL",
+        dotClass: "demo",
+        spd: 0,
+        rawSpd,
+        gear: "N",
+        engOn: false,
+        engLabel: "SIGNAL LOST",
+        engSub: `Last seen ${ageTxt} • Waiting...`,
+        spdNote: rawSpd > 0 ? `Last fix: ${rawSpd} km/h (${ageTxt})` : `Last fix ${ageTxt}`
+      };
+    }
 
-    // 3. GPS motion inference (no OBD needed)
-    if (spd >= 5) return { on: true, label: "ENGINE ON", src: "GPS MOVE" };
+    // CASE C: LIVE (<= 2 min) — Apply live GPS displacement compensation for older APKs (v26)
+    let effSpd = rawSpd;
+    let effGear = rawGear;
+    if (!hasObdRpm && rawSpd > 0 && rawSpd < 12 && allPts && allPts.length >= 2) {
+      const prev = allPts[allPts.length - 2];
+      const dtSec = (pt.t - prev.t) / 1000;
+      if (dtSec >= 10 && dtSec <= 90) {
+        const movedM = haversineM(prev.lat, prev.lon, pt.lat, pt.lon);
+        // If car moved < 10m over >= 10s, suppress raw GPS speed noise
+        if (movedM < 10) {
+          effSpd = 0;
+          effGear = "N";
+        }
+      }
+    }
 
-    // 4. Hysteresis: hold IDLING for 3 min after last movement (avoids flickering at red lights)
+    // Engine state inference while LIVE
+    if (hasObdRpm) {
+      if (pt.rpm > 450) {
+        return {
+          isLive: true, isStale: false, statusText: "LIVE", dotClass: "live",
+          spd: effSpd, rawSpd, gear: effGear, engOn: true, engLabel: "ENGINE ON",
+          engSub: `${pt.rpm} RPM • Gear ${effGear}`, spdNote: null
+        };
+      }
+      if (pt.rpm === 0 && effSpd < 3) {
+        return {
+          isLive: true, isStale: false, statusText: "LIVE", dotClass: "live",
+          spd: 0, rawSpd, gear: "N", engOn: false, engLabel: "PARKED / OFF",
+          engSub: "0 RPM (OBD)", spdNote: null
+        };
+      }
+    }
+
+    if (Boolean(pt.eng) || effSpd >= 5) {
+      return {
+        isLive: true, isStale: false, statusText: "LIVE", dotClass: "live",
+        spd: effSpd, rawSpd, gear: effGear, engOn: true, engLabel: "ENGINE ON",
+        engSub: `Gear ${effGear} (${hasObdRpm ? "OBD" : "GPS Live"})`, spdNote: null
+      };
+    }
+
+    // 3-minute idle hysteresis while live so red lights don't flip to PARKED
     const THREE_MIN = 180_000;
     const recentMove = (allPts || []).some(p =>
       p.t <= pt.t && (pt.t - p.t) <= THREE_MIN && (Number(p.spd) || 0) >= 5
     );
-    if (recentMove) return { on: true, label: "IDLING", src: "GPS HOLD" };
+    if (recentMove) {
+      return {
+        isLive: true, isStale: false, statusText: "LIVE", dotClass: "live",
+        spd: 0, rawSpd, gear: "N", engOn: true, engLabel: "IDLING",
+        engSub: "Stopped briefly (GPS Hold)", spdNote: null
+      };
+    }
 
-    return { on: false, label: "PARKED / OFF", src: "GPS PARK" };
+    return {
+      isLive: true, isStale: false, statusText: "PARKED", dotClass: "",
+      spd: 0, rawSpd, gear: "N", engOn: false, engLabel: "PARKED / OFF",
+      engSub: "Stationary (No OBD)", spdNote: null
+    };
   }
 
   function evaluateLiveAlerts(pt) {
@@ -1129,7 +1223,8 @@
     const isFresh = demoMode || (Date.now() - pt.t < 90_000);
     const activeLim = (pt.lim && pt.lim > 0) ? Math.min(pt.lim, customMaxSpd) : customMaxSpd;
     const spd = Math.round(Number(pt.spd) || 0);
-    const engNow = inferEngineState(pt, allPoints).on;
+    const comp = compensateLiveState(pt, allPoints);
+    const engNow = comp.engOn;
 
     if (pt.t > lastSeenTs && isFresh) {
       // 1. Engine Start / Stop detection
@@ -1376,25 +1471,25 @@
 
     evaluateLiveAlerts(latestPoint);
 
-    const ageSec = Math.round((Date.now() - latestPoint.t) / 1000);
-    const isLive = demoMode || ageSec <= 120;
-    const spd = Math.round(Number(latestPoint.spd) || 0);
+    const comp = compensateLiveState(latestPoint, allPoints);
+    const isLive = comp.isLive;
+    const spd = comp.spd;
     const activeLim = (latestPoint.lim && latestPoint.lim > 0)
       ? Math.min(latestPoint.lim, customMaxSpd)
       : customMaxSpd;
-    const isOverspeed = spd > activeLim;
+    const isOverspeed = isLive && (spd > activeLim);
     const isObdFused = (latestPoint.src && latestPoint.src.includes("OBD")) || (latestPoint.rpm !== null && latestPoint.rpm >= 0);
 
-    el("statusDot").className = "dot " + (isOverspeed ? "alert" : (demoMode ? "demo" : (isLive ? "live" : "")));
-    el("statusText").textContent = isOverspeed ? "OVERSPEED" : (demoMode ? "DEMO" : (isLive ? "LIVE" : "PARKED"));
+    el("statusDot").className = "dot " + (isOverspeed ? "alert" : (demoMode ? "demo" : comp.dotClass));
+    el("statusText").textContent = isOverspeed ? "OVERSPEED" : (demoMode ? "DEMO" : comp.statusText);
 
     const dt = new Date(latestPoint.t);
     el("lastUpdated").textContent = (demoMode ? "Demo • " : "Updated ") +
       dt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
-    // HUD & Speed Limit Sign
+    // HUD & Speed Limit Sign (uses compensated speed & gear)
     el("hudSpeed").textContent = spd;
-    el("hudGear").textContent = latestPoint.gear || "N";
+    el("hudGear").textContent = comp.gear;
     el("hudLimit").textContent = activeLim;
     el("speedHud").classList.toggle("overspeed", isOverspeed);
     el("limitSign").classList.toggle("exceeded", isOverspeed);
@@ -1416,14 +1511,14 @@
     el("cardSpeedLimit").classList.toggle("warn", isOverspeed);
     el("valZone").textContent = isOverspeed
       ? `EXCEEDED by +${spd - activeLim} km/h`
-      : (latestPoint.zone || "Normal Corridor");
+      : (comp.spdNote || latestPoint.zone || "Normal Corridor");
 
-    const engState = inferEngineState(latestPoint, allPoints);
-    const engOn = engState.on;
-    el("valEngBadge").textContent = engState.label;
-    el("valEngBadge").className = "card-v " + (engOn ? "green" : "");
+    const engState = { on: comp.engOn, label: comp.engLabel };
+    const engOn = comp.engOn;
+    el("valEngBadge").textContent = comp.engLabel;
+    el("valEngBadge").className = "card-v " + (engOn ? "green" : (comp.statusText === "NO SIGNAL" ? "amber" : ""));
     el("cardEngineState").classList.toggle("good", engOn);
-    el("valRpm").textContent = latestPoint.rpm !== null ? `${latestPoint.rpm} RPM • Gear ${latestPoint.gear || "N"}` : `Gear ${latestPoint.gear || "N"} (No OBD)`;
+    el("valRpm").textContent = comp.engSub;
 
     el("valTrip").textContent = (latestPoint.trip !== undefined ? Number(latestPoint.trip).toFixed(1) : "--") + " km";
     el("valOdo").textContent = latestPoint.odo ? `ODO ${Number(latestPoint.odo).toLocaleString()} km` : "ODO --";
@@ -1443,7 +1538,7 @@
     }
     carMarker.bindPopup(
       `<b>Honda Brio i-VTEC</b><br>` +
-      `Speed: <b>${spd} km/h</b> (Limit ${activeLim}) • Gear <b>${latestPoint.gear || "N"}</b><br>` +
+      `Speed: <b>${spd} km/h</b> (Limit ${activeLim}) • Gear <b>${comp.gear}</b><br>` +
       `Engine: <b>${engState.label}</b> • Source: ${fusionLabel}<br>` +
       `${dt.toLocaleString()}`
     );
