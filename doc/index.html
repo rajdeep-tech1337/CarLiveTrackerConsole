@@ -6,20 +6,24 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#05080D" />
-  <title>Honda Brio i-VTEC — Live Cockpit Tracker</title>
+  <title>Honda Brio i-VTEC — Live Telemetry & Alerts</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     :root {
       --bg: #05080D;
-      --panel: rgba(12, 19, 29, 0.94);
-      --card: #0D1623;
-      --border: #1F2E40;
+      --panel: #0A111B;
+      --panel-alpha: rgba(10, 17, 27, 0.96);
+      --card: #0F1826;
+      --card-hi: #132033;
+      --border: #1E2E42;
       --cyan: #38BDF8;
       --cyan-soft: rgba(56, 189, 248, 0.16);
       --red: #EF4444;
       --red-soft: rgba(239, 68, 68, 0.18);
       --green: #34D399;
+      --green-soft: rgba(52, 211, 153, 0.16);
       --amber: #F59E0B;
+      --amber-soft: rgba(245, 158, 11, 0.16);
       --text: #F8FAFC;
       --muted: #94A3B8;
     }
@@ -37,22 +41,24 @@
       height: 100dvh;
       width: 100%;
     }
-    /* TOP BEVELED COCKPIT HEADER */
+
+    /* TOP COCKPIT HEADER */
     header {
       background: linear-gradient(180deg, #131D2B 0%, #090F17 100%);
       border-bottom: 1px solid #26384D;
-      padding: 10px 12px;
+      padding: 9px 14px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
-      z-index: 1000;
+      gap: 10px;
+      z-index: 1200;
       box-shadow: 0 4px 18px rgba(0, 0, 0, 0.55);
+      flex-shrink: 0;
     }
     .brand {
       display: flex;
       align-items: center;
-      gap: 9px;
+      gap: 10px;
       min-width: 0;
     }
     .h-badge {
@@ -69,7 +75,7 @@
     .brand-title {
       font-size: 13px;
       font-weight: 800;
-      letter-spacing: 0.12em;
+      letter-spacing: 0.11em;
       white-space: nowrap;
     }
     .brand-sub {
@@ -78,7 +84,7 @@
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      max-width: 185px;
+      max-width: 210px;
     }
     .header-right {
       display: flex;
@@ -108,10 +114,8 @@
       box-shadow: 0 0 10px var(--green);
       animation: pulse 1.6s infinite;
     }
-    .dot.demo {
-      background: var(--amber);
-      box-shadow: 0 0 8px var(--amber);
-    }
+    .dot.demo { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+    .dot.alert { background: var(--red); box-shadow: 0 0 10px var(--red); animation: pulse 0.8s infinite; }
     @keyframes pulse {
       0%, 100% { transform: scale(1); opacity: 1; }
       50% { transform: scale(1.35); opacity: 0.65; }
@@ -120,28 +124,88 @@
       background: #101A27;
       border: 1px solid #283A50;
       color: var(--text);
-      width: 32px; height: 32px;
+      height: 32px;
+      min-width: 32px;
+      padding: 0 8px;
       border-radius: 8px;
-      font-size: 15px;
+      font-size: 13px;
+      font-weight: 700;
       cursor: pointer;
-      display: grid; place-items: center;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
     }
-    /* MAP AREA */
+    .icon-btn.active {
+      border-color: var(--green);
+      color: var(--green);
+      background: rgba(16, 48, 38, 0.7);
+    }
+    .icon-btn.alert-active {
+      border-color: var(--red);
+      color: #FCA5A5;
+      background: rgba(69, 10, 10, 0.85);
+    }
+
+    /* LIVE ALERT TOAST BANNER */
+    .alert-toast {
+      position: fixed;
+      top: 56px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-140%);
+      z-index: 2500;
+      min-width: min(92vw, 420px);
+      max-width: 94vw;
+      background: linear-gradient(135deg, #2A0B10 0%, #140910 100%);
+      border: 1.5px solid var(--red);
+      border-radius: 12px;
+      padding: 10px 14px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.78), 0 0 24px rgba(239, 68, 68, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .alert-toast.info {
+      background: linear-gradient(135deg, #092622 0%, #0A1520 100%);
+      border-color: var(--green);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.75), 0 0 20px rgba(52, 211, 153, 0.30);
+    }
+    .alert-toast.show { transform: translateX(-50%) translateY(0); }
+    .alert-toast-title { font-size: 12px; font-weight: 800; letter-spacing: 0.04em; }
+    .alert-toast-body { font-size: 11px; color: #E2E8F0; margin-top: 2px; }
+    .alert-toast-close {
+      background: rgba(255,255,255,0.1);
+      border: none;
+      color: var(--text);
+      width: 26px; height: 26px;
+      border-radius: 7px;
+      cursor: pointer;
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+
+    /* RESPONSIVE WORKSPACE: Stacked on Mobile, Split-Screen on Desktop */
+    .workspace {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
     .map-wrap {
       position: relative;
       flex: 1;
-      min-height: 220px;
+      min-height: 210px;
       background: #070C13;
     }
-    #map {
-      width: 100%;
-      height: 100%;
-      background: #070C13;
-    }
-    /* Dark Cockpit CSS filter applied ONLY when Dark OSM layer is active */
+    #map { width: 100%; height: 100%; background: #070C13; }
     .dark-tiles .leaflet-tile-pane {
       filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(94%) saturate(85%);
     }
+
+    /* MAP FLOATING CONTROLS */
     .map-fab-col {
       position: absolute;
       right: 10px;
@@ -149,7 +213,7 @@
       z-index: 800;
       display: flex;
       flex-direction: column;
-      gap: 7px;
+      gap: 6px;
     }
     .fab {
       background: rgba(11, 18, 28, 0.92);
@@ -169,13 +233,19 @@
       color: var(--cyan);
       background: rgba(14, 38, 59, 0.92);
     }
-    /* FLOATING SPEED + GEAR MINI HUD ON MAP */
-    .speed-hud {
+
+    /* FLOATING SPEED + GEAR + SPEED LIMIT SIGN HUD */
+    .hud-left {
       position: absolute;
       left: 10px;
       top: 10px;
       z-index: 800;
-      background: rgba(9, 14, 22, 0.90);
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .speed-hud {
+      background: rgba(9, 14, 22, 0.92);
       border: 1px solid #263A50;
       border-left: 3px solid var(--red);
       border-radius: 12px;
@@ -184,12 +254,12 @@
       min-width: 96px;
       box-shadow: 0 4px 16px rgba(0,0,0,0.55);
     }
-    .speed-val {
-      font-size: 28px;
-      font-weight: 900;
-      line-height: 1;
-      letter-spacing: -0.02em;
+    .speed-hud.overspeed {
+      border-color: var(--red);
+      background: rgba(58, 10, 14, 0.94);
+      box-shadow: 0 0 22px rgba(239, 68, 68, 0.55);
     }
+    .speed-val { font-size: 28px; font-weight: 900; line-height: 1; letter-spacing: -0.02em; }
     .speed-row {
       display: flex;
       align-items: baseline;
@@ -204,12 +274,49 @@
       color: var(--red);
       text-shadow: 0 0 8px rgba(239, 68, 68, 0.65);
     }
-    /* CAR MARKER */
-    .car-pin {
-      position: relative;
-      width: 30px; height: 30px;
-      display: grid; place-items: center;
+    .limit-sign {
+      width: 48px; height: 48px;
+      border-radius: 50%;
+      background: #F8FAFC;
+      border: 5px solid #DC2626;
+      color: #0F172A;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.55);
+      flex-shrink: 0;
     }
+    .limit-sign.exceeded {
+      animation: pulse 0.7s infinite;
+      box-shadow: 0 0 18px rgba(239, 68, 68, 0.85);
+    }
+    .limit-sign-val { font-size: 15px; font-weight: 900; line-height: 1; }
+    .limit-sign-lbl { font-size: 7px; font-weight: 800; letter-spacing: 0.04em; color: #475569; }
+
+    /* FUSION SOURCE CHIP ON MAP BOTTOM-LEFT */
+    .fusion-chip {
+      position: absolute;
+      left: 10px;
+      bottom: 24px;
+      z-index: 800;
+      background: rgba(9, 14, 22, 0.90);
+      border: 1px solid #263A50;
+      border-radius: 8px;
+      padding: 5px 9px;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      color: var(--cyan);
+      backdrop-filter: blur(8px);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .fusion-chip.obd { border-color: rgba(52, 211, 153, 0.65); color: var(--green); }
+
+    /* CAR MARKER */
+    .car-pin { position: relative; width: 30px; height: 30px; display: grid; place-items: center; }
     .car-ring {
       position: absolute;
       width: 30px; height: 30px;
@@ -230,24 +337,76 @@
       0% { transform: scale(0.75); opacity: 0.9; }
       100% { transform: scale(1.75); opacity: 0; }
     }
-    /* BOTTOM TELEMETRY SHEET */
-    .sheet {
-      background: var(--panel);
+
+    /* SIDEBAR / BOTTOM PANEL */
+    .panel {
+      background: var(--panel-alpha);
       border-top: 1px solid #25364A;
-      padding: 10px 12px 12px;
       display: flex;
       flex-direction: column;
-      gap: 9px;
       z-index: 1000;
-      max-height: 46dvh;
+      max-height: 49dvh;
+      overflow: hidden;
+    }
+    .mobile-tabs {
+      display: flex;
+      border-bottom: 1px solid #1E2E42;
+      background: #080E16;
+      flex-shrink: 0;
+    }
+    .tab-btn {
+      flex: 1;
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: var(--muted);
+      padding: 9px 6px;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      color: var(--cyan);
+      border-bottom-color: var(--cyan);
+      background: rgba(56, 189, 248, 0.06);
+    }
+    .badge-count {
+      display: inline-block;
+      background: var(--red);
+      color: #fff;
+      font-size: 9px;
+      padding: 1px 5px;
+      border-radius: 999px;
+      margin-left: 4px;
+      vertical-align: middle;
+    }
+    .panel-scroll {
+      flex: 1;
       overflow-y: auto;
+      padding: 10px 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .section-title {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.10em;
+      text-transform: uppercase;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
     }
     .banner {
       background: rgba(245, 158, 11, 0.14);
       border: 1px solid rgba(245, 158, 11, 0.45);
       color: #FCD34D;
       border-radius: 9px;
-      padding: 7px 10px;
+      padding: 8px 10px;
       font-size: 11px;
       display: flex;
       align-items: center;
@@ -270,12 +429,20 @@
       grid-template-columns: repeat(3, 1fr);
       gap: 7px;
     }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 7px;
+    }
     .card {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 7px 8px;
+      padding: 8px 9px;
+      min-width: 0;
     }
+    .card.warn { border-color: rgba(239, 68, 68, 0.7); background: rgba(52, 12, 16, 0.65); }
+    .card.good { border-color: rgba(52, 211, 153, 0.55); background: rgba(10, 34, 28, 0.55); }
     .card-k {
       font-size: 9px;
       color: var(--muted);
@@ -295,10 +462,11 @@
     .card-v.cyan { color: var(--cyan); }
     .card-v.green { color: var(--green); }
     .card-v.amber { color: var(--amber); }
+    .card-v.red { color: #F87171; }
     .card-s {
-      font-size: 9px;
+      font-size: 9.5px;
       color: #64748B;
-      margin-top: 1px;
+      margin-top: 2px;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -307,6 +475,7 @@
       display: flex;
       gap: 7px;
       align-items: center;
+      flex-wrap: wrap;
     }
     select, .btn {
       background: #101A27;
@@ -317,26 +486,89 @@
       font-size: 11px;
       font-weight: 700;
     }
-    select { flex: 1; min-width: 0; }
+    select { flex: 1; min-width: 130px; }
     .btn { cursor: pointer; white-space: nowrap; }
     .btn.primary { border-color: rgba(56, 189, 248, 0.55); color: var(--cyan); }
     .btn.green { border-color: rgba(52, 211, 153, 0.55); color: var(--green); }
+    .btn.red { border-color: rgba(239, 68, 68, 0.55); color: #FCA5A5; }
+
+    /* ALERTS FEED LIST */
+    .alert-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .alert-item {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--cyan);
+      border-radius: 9px;
+      padding: 7px 9px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .alert-item.overspeed { border-left-color: var(--red); background: rgba(45, 12, 16, 0.55); }
+    .alert-item.engine { border-left-color: var(--green); background: rgba(10, 32, 26, 0.55); }
+    .alert-item-main { font-size: 11.5px; font-weight: 700; }
+    .alert-item-sub { font-size: 10px; color: var(--muted); margin-top: 2px; }
+    .alert-item-time { font-size: 10px; color: var(--muted); font-weight: 700; white-space: nowrap; }
+    .empty-state {
+      text-align: center;
+      color: var(--muted);
+      font-size: 11px;
+      padding: 16px 10px;
+      background: var(--card);
+      border: 1px dashed var(--border);
+      border-radius: 10px;
+    }
+
+    /* TAB VISIBILITY ON MOBILE ONLY */
+    .tab-pane { display: none; flex-direction: column; gap: 10px; }
+    .tab-pane.active { display: flex; }
+
+    /* DESKTOP SPLIT-SCREEN BREAKPOINT (>= 960px) */
+    @media (min-width: 960px) {
+      .brand-sub { max-width: 420px; }
+      .workspace {
+        flex-direction: row;
+      }
+      .map-wrap {
+        flex: 1;
+        height: 100%;
+      }
+      .panel {
+        width: 420px;
+        max-height: none;
+        height: 100%;
+        border-top: none;
+        border-left: 1px solid #25364A;
+        flex-shrink: 0;
+      }
+      .mobile-tabs { display: none; }
+      .tab-pane { display: flex !important; }
+      .grid { grid-template-columns: repeat(2, 1fr); }
+    }
+
     /* SETTINGS MODAL */
     .modal-backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(2, 5, 10, 0.78);
+      background: rgba(2, 5, 10, 0.80);
       backdrop-filter: blur(6px);
-      z-index: 2000;
+      z-index: 3000;
       display: none;
       align-items: center;
       justify-content: center;
-      padding: 16px;
+      padding: 14px;
     }
     .modal-backdrop.open { display: flex; }
     .modal {
       width: 100%;
-      max-width: 420px;
+      max-width: 450px;
+      max-height: 90dvh;
+      overflow-y: auto;
       background: #0D1623;
       border: 1px solid #2B3F56;
       border-radius: 14px;
@@ -347,7 +579,7 @@
       box-shadow: 0 18px 40px rgba(0, 0, 0, 0.7);
     }
     .modal h2 { font-size: 15px; letter-spacing: 0.04em; }
-    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field { display: flex; flex-direction: column; gap: 4px; }
     .field label { font-size: 11px; color: var(--muted); font-weight: 700; }
     .field input, .field select {
       width: 100%;
@@ -358,17 +590,43 @@
       border-radius: 8px;
       font-size: 12px;
     }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #08101A;
+      border: 1px solid #1F2E40;
+      border-radius: 9px;
+      padding: 9px 11px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .toggle-row input[type="checkbox"] {
+      width: 18px; height: 18px;
+      accent-color: var(--cyan);
+    }
     .modal-actions {
       display: flex;
       gap: 8px;
       justify-content: flex-end;
+      flex-wrap: wrap;
       margin-top: 4px;
     }
-    .hint { font-size: 11px; color: var(--muted); line-height: 1.4; }
+    .hint { font-size: 11px; color: var(--muted); line-height: 1.45; }
   </style>
 </head>
 <body>
 <div class="app">
+  <!-- LIVE ALERT TOAST -->
+  <div class="alert-toast" id="alertToast">
+    <div>
+      <div class="alert-toast-title" id="alertToastTitle">ALERT</div>
+      <div class="alert-toast-body" id="alertToastBody">--</div>
+    </div>
+    <button class="alert-toast-close" id="btnCloseToast">✕</button>
+  </div>
+
+  <!-- HEADER -->
   <header>
     <div class="brand">
       <div class="h-badge">H</div>
@@ -378,6 +636,7 @@
       </div>
     </div>
     <div class="header-right">
+      <button class="icon-btn" id="btnAlertsToggle" title="Toggle Live Notifications">🔔</button>
       <div class="status-pill">
         <div class="dot" id="statusDot"></div>
         <span id="statusText">OFFLINE</span>
@@ -386,138 +645,238 @@
     </div>
   </header>
 
-  <div class="map-wrap dark-tiles" id="mapWrap">
-    <div id="map"></div>
+  <!-- RESPONSIVE WORKSPACE -->
+  <div class="workspace">
+    <!-- MAP PANE -->
+    <div class="map-wrap dark-tiles" id="mapWrap">
+      <div id="map"></div>
 
-    <div class="speed-hud">
-      <div class="speed-val" id="hudSpeed">--</div>
-      <div class="speed-row">
-        <span class="speed-unit">KM/H</span>
-        <span class="gear-badge" id="hudGear">N</span>
+      <div class="hud-left">
+        <div class="speed-hud" id="speedHud">
+          <div class="speed-val" id="hudSpeed">--</div>
+          <div class="speed-row">
+            <span class="speed-unit">KM/H</span>
+            <span class="gear-badge" id="hudGear">N</span>
+          </div>
+        </div>
+        <div class="limit-sign" id="limitSign" title="Active Speed Limit">
+          <div class="limit-sign-val" id="hudLimit">80</div>
+          <div class="limit-sign-lbl">LIMIT</div>
+        </div>
+      </div>
+
+      <div class="fusion-chip" id="fusionChip">
+        <span id="fusionChipText">GPS KALMAN</span>
+      </div>
+
+      <div class="map-fab-col">
+        <button class="fab active" id="btnViewMode">View: Current</button>
+        <button class="fab" id="btnSnapRoad" style="display:none">Snap: OFF</button>
+        <button class="fab active" id="btnFollow">Follow: ON</button>
+        <button class="fab" id="btnLayer">Map: Dark</button>
+        <button class="fab" id="btnGmaps">Navigate</button>
       </div>
     </div>
 
-    <div class="map-fab-col">
-      <button class="fab active" id="btnFollow">Follow: ON</button>
-      <button class="fab" id="btnLayer">Map: Dark</button>
-      <button class="fab" id="btnGmaps">Navigate</button>
-    </div>
-  </div>
+    <!-- TELEMETRY & ALERTS PANEL (Right sidebar on Desktop, Tabbed sheet on Mobile) -->
+    <aside class="panel">
+      <nav class="mobile-tabs">
+        <button class="tab-btn active" data-tab="paneTelemetry">Telemetry</button>
+        <button class="tab-btn" data-tab="paneAlerts">Alerts <span class="badge-count" id="alertBadge" style="display:none">0</span></button>
+        <button class="tab-btn" data-tab="paneRoute">Fusion & Route</button>
+      </nav>
 
-  <div class="sheet">
-    <div class="banner" id="setupBanner">
-      <span>Paste your Google Apps Script <b>/exec</b> URL in ⚙ to go live.</span>
-      <button id="btnDemoQuick">Preview Demo</button>
-    </div>
+      <div class="panel-scroll">
+        <div class="banner" id="setupBanner">
+          <span>Paste your Google Apps Script <b>/exec</b> URL in ⚙ to go live.</span>
+          <button id="btnDemoQuick">Demo</button>
+        </div>
 
-    <div class="grid">
-      <div class="card">
-        <div class="card-k">Trip / Odo</div>
-        <div class="card-v cyan" id="valTrip">-- km</div>
-        <div class="card-s" id="valOdo">ODO --</div>
-      </div>
-      <div class="card">
-        <div class="card-k">Engine / OBD</div>
-        <div class="card-v amber" id="valEngine">-- °C</div>
-        <div class="card-s" id="valRpm">RPM --</div>
-      </div>
-      <div class="card">
-        <div class="card-k">Fuel / Mileage</div>
-        <div class="card-v green" id="valFuel">--</div>
-        <div class="card-s" id="valKmpl">km/L --</div>
-      </div>
-      <div class="card">
-        <div class="card-k">Weather / AQI</div>
-        <div class="card-v" id="valWx">--</div>
-        <div class="card-s" id="valAqi">AQI --</div>
-      </div>
-      <div class="card">
-        <div class="card-k">Route Stats</div>
-        <div class="card-v cyan" id="valMaxSpd">Max --</div>
-        <div class="card-s" id="valPts">0 points</div>
-      </div>
-      <div class="card">
-        <div class="card-k">Audio DSP</div>
-        <div class="card-v" id="valDsp">--</div>
-        <div class="card-s" id="valEngState">Standby</div>
-      </div>
-    </div>
+        <!-- PANE 1: LIVE TELEMETRY -->
+        <section class="tab-pane active" id="paneTelemetry">
+          <div class="section-title">
+            <span>Live Vehicle Telemetry</span>
+            <span id="coordLabel" style="font-weight:600;color:#64748B">--</span>
+          </div>
+          <div class="grid">
+            <div class="card" id="cardSpeedLimit">
+              <div class="card-k">Speed / Limit</div>
+              <div class="card-v cyan" id="valSpeedLim">-- / 80</div>
+              <div class="card-s" id="valZone">Normal Corridor</div>
+            </div>
+            <div class="card" id="cardEngineState">
+              <div class="card-k">Ignition / Engine</div>
+              <div class="card-v" id="valEngBadge">Standby</div>
+              <div class="card-s" id="valRpm">RPM --</div>
+            </div>
+            <div class="card">
+              <div class="card-k">Trip / Odo</div>
+              <div class="card-v cyan" id="valTrip">-- km</div>
+              <div class="card-s" id="valOdo">ODO --</div>
+            </div>
+            <div class="card">
+              <div class="card-k">Coolant / OBD</div>
+              <div class="card-v amber" id="valEngine">-- °C</div>
+              <div class="card-s" id="valFusionShort">GPS Kalman</div>
+            </div>
+            <div class="card">
+              <div class="card-k">Fuel / Mileage</div>
+              <div class="card-v green" id="valFuel">--</div>
+              <div class="card-s" id="valKmpl">km/L --</div>
+            </div>
+            <div class="card">
+              <div class="card-k">Weather / AQI</div>
+              <div class="card-v" id="valWx">--</div>
+              <div class="card-s" id="valAqi">AQI --</div>
+            </div>
+          </div>
+        </section>
 
-    <div class="controls">
-      <select id="dayFilter">
-        <option value="ALL">All Last 5 Days</option>
-      </select>
-      <button class="btn primary" id="btnRefresh">Refresh</button>
-      <button class="btn green" id="btnGpx">GPX</button>
-    </div>
+        <!-- PANE 2: LIVE ALERTS & NOTIFICATIONS -->
+        <section class="tab-pane" id="paneAlerts">
+          <div class="section-title">
+            <span>Live Alerts & Events</span>
+            <button class="btn" id="btnClearAlerts" style="padding:3px 7px;font-size:10px">Clear</button>
+          </div>
+          <div class="alert-list" id="alertList">
+            <div class="empty-state">No alerts yet. Engine start &amp; speed limit exceed alerts will appear here in real time.</div>
+          </div>
+        </section>
+
+        <!-- PANE 3: SENSOR FUSION & ROUTE CONTROLS -->
+        <section class="tab-pane" id="paneRoute">
+          <div class="section-title">
+            <span>OBD + GPS Sensor Fusion &amp; Run</span>
+            <span id="valAudioDsp" style="color:var(--muted)">DSP --</span>
+          </div>
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-k">Actual Run (Filtered)</div>
+              <div class="card-v cyan" id="valActualRun">-- km</div>
+              <div class="card-s" id="valPts">Max -- • 0 clean</div>
+            </div>
+            <div class="card">
+              <div class="card-k">Sensor Fusion Mode</div>
+              <div class="card-v green" id="valFusionMode">GPS KALMAN</div>
+              <div class="card-s" id="valFusionDetail">Stationary Drift Lock ON</div>
+            </div>
+          </div>
+          <div class="controls">
+            <select id="dayFilter">
+              <option value="ALL">All Last 5 Days</option>
+            </select>
+            <button class="btn primary" id="btnRefresh">Refresh</button>
+            <button class="btn green" id="btnGpx">GPX</button>
+          </div>
+        </section>
+      </div>
+    </aside>
   </div>
 </div>
 
 <!-- SETTINGS MODAL -->
 <div class="modal-backdrop" id="settingsModal">
   <div class="modal">
-    <h2>Live Tracker Configuration</h2>
+    <h2>Live Tracker &amp; Alert Settings</h2>
     <div class="hint">
-      Paste the Google Apps Script Web App <b>/exec</b> URL deployed from your Google Sheet. Saved locally on this phone.
+      Settings are saved privately on this device. Enable live notifications for Engine Start &amp; Speed Limit Exceeded alerts.
     </div>
     <div class="field">
       <label for="inpUrl">Google Apps Script /exec URL</label>
       <input id="inpUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
     </div>
     <div class="field">
-      <label for="inpKey">Optional Secret Key (leave blank if none)</label>
-      <input id="inpKey" type="text" placeholder="Optional PIN matching Apps Script" />
+      <label for="inpKey">Secret Key / PIN</label>
+      <input id="inpKey" type="text" placeholder="3977" />
     </div>
-    <div class="field">
-      <label for="inpPoll">Live Refresh Interval (Low-Data Control)</label>
-      <select id="inpPoll">
-        <option value="10000">Every 10 seconds (Live)</option>
-        <option value="20000">Every 20 seconds (Low Data)</option>
-        <option value="30000">Every 30 seconds (Ultra Low)</option>
-      </select>
+    <div class="grid-2">
+      <div class="field">
+        <label for="inpMaxSpeed">Max Speed Alert (km/h)</label>
+        <input id="inpMaxSpeed" type="number" min="30" max="160" step="5" value="80" />
+      </div>
+      <div class="field">
+        <label for="inpPoll">Refresh Interval</label>
+        <select id="inpPoll">
+          <option value="10000">10 sec (Live)</option>
+          <option value="20000">20 sec (Low Data)</option>
+          <option value="30000">30 sec (Ultra Low)</option>
+        </select>
+      </div>
+    </div>
+    <label class="toggle-row">
+      <span>Engine Start / Stop Notifications</span>
+      <input id="chkEngAlert" type="checkbox" checked />
+    </label>
+    <label class="toggle-row">
+      <span>Speed Limit Exceeded Notifications</span>
+      <input id="chkSpeedAlert" type="checkbox" checked />
+    </label>
+    <label class="toggle-row">
+      <span>Alert Sound &amp; Vibration</span>
+      <input id="chkSoundAlert" type="checkbox" checked />
+    </label>
+    <div class="hint">
+      <b>iPhone / Android Background Tip:</b> Browser alerts fire whenever this tab or Home Screen PWA is open. For alerts while your phone is locked &amp; browser is closed, set <code>NTFY_TOPIC</code> inside your Google Apps Script and subscribe in the free <b>ntfy</b> app.
     </div>
     <div class="modal-actions">
-      <button class="btn" id="btnLoadDemo">Load Demo</button>
+      <button class="btn" id="btnTestAlert">Test Alert</button>
+      <button class="btn" id="btnLoadDemo">Demo</button>
       <button class="btn" id="btnCloseModal">Cancel</button>
-      <button class="btn primary" id="btnSaveSettings">Save & Connect</button>
+      <button class="btn primary" id="btnSaveSettings">Save &amp; Connect</button>
     </div>
   </div>
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
-  // Optional: hardcode your Apps Script URL here if hosting on GitHub Pages
   const DEFAULT_API_URL = "";
   const DEFAULT_SECRET  = "";
 
-  const LS_URL  = "brio_tracker_url";
-  const LS_KEY  = "brio_tracker_key";
-  const LS_POLL = "brio_tracker_poll";
+  const LS_URL      = "brio_tracker_url";
+  const LS_KEY      = "brio_tracker_key";
+  const LS_POLL     = "brio_tracker_poll";
+  const LS_MAXSPD   = "brio_tracker_maxspd";
+  const LS_ENGALT   = "brio_tracker_engalt";
+  const LS_SPDALT   = "brio_tracker_spdalt";
+  const LS_SNDALT   = "brio_tracker_sndalt";
+  const LS_ALERTS   = "brio_tracker_alertlog";
 
-  let apiUrl  = localStorage.getItem(LS_URL)  || DEFAULT_API_URL;
-  let apiKey  = localStorage.getItem(LS_KEY)  || DEFAULT_SECRET;
-  let pollMs  = parseInt(localStorage.getItem(LS_POLL) || "10000", 10);
+  let apiUrl       = localStorage.getItem(LS_URL) || DEFAULT_API_URL;
+  let apiKey       = localStorage.getItem(LS_KEY) || DEFAULT_SECRET;
+  let pollMs       = parseInt(localStorage.getItem(LS_POLL) || "10000", 10);
+  let customMaxSpd = parseInt(localStorage.getItem(LS_MAXSPD) || "80", 10);
+  let engAlertOn   = localStorage.getItem(LS_ENGALT) !== "0";
+  let spdAlertOn   = localStorage.getItem(LS_SPDALT) !== "0";
+  let soundAlertOn = localStorage.getItem(LS_SNDALT) !== "0";
+  let alertLog     = [];
+  try { alertLog = JSON.parse(localStorage.getItem(LS_ALERTS) || "[]"); } catch (e) { alertLog = []; }
+
   let pollTimer = null;
   let demoMode = false;
+  let lastSeenTs = 0;
+  let prevEngineState = null;
+  let lastOverspeedNotifyMs = 0;
+  let unreadAlertCount = 0;
+  let toastTimer = null;
 
-  // Map setup (default: Baidyabati / Hooghly, West Bengal)
+  const el = id => document.getElementById(id);
+
+  // ---------------- MAP SETUP ----------------
   const map = L.map("map", { zoomControl: false }).setView([22.7912, 88.3270], 13);
-
   const osmLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    attribution: "&copy; OpenStreetMap",
-    maxZoom: 19
+    attribution: "&copy; OpenStreetMap", maxZoom: 19
   });
   const satLayer = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
-    attribution: "&copy; Esri",
-    maxZoom: 19
+    attribution: "&copy; Esri", maxZoom: 19
   });
-
-  // 0 = Dark Cockpit (CSS-inverted OSM), 1 = Street OSM, 2 = Satellite
   let layerMode = 0;
   osmLayer.addTo(map);
 
-  const mapWrap = document.getElementById("mapWrap");
-  const btnLayer = document.getElementById("btnLayer");
+  // Re-measure Leaflet cleanly on desktop/mobile resize
+  window.addEventListener("resize", () => setTimeout(() => map.invalidateSize(), 150));
+
+  const mapWrap = el("mapWrap");
+  const btnLayer = el("btnLayer");
   btnLayer.addEventListener("click", () => {
     layerMode = (layerMode + 1) % 3;
     if (layerMode === 0) {
@@ -539,7 +898,7 @@
   });
 
   let followCar = true;
-  const btnFollow = document.getElementById("btnFollow");
+  const btnFollow = el("btnFollow");
   btnFollow.addEventListener("click", () => {
     followCar = !followCar;
     btnFollow.textContent = followCar ? "Follow: ON" : "Follow: OFF";
@@ -556,13 +915,289 @@
     }
   });
 
+  // ---------------- MOBILE TABS ----------------
+  document.querySelectorAll(".tab-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      document.querySelectorAll(".tab-pane").forEach(p => p.classList.remove("active"));
+      btn.classList.add("active");
+      const target = el(btn.dataset.tab);
+      if (target) target.classList.add("active");
+      if (btn.dataset.tab === "paneAlerts") {
+        unreadAlertCount = 0;
+        updateAlertBadge();
+      }
+    });
+  });
+
+  // ---------------- NOTIFICATIONS & ALERT ENGINE ----------------
+  function playAlertTone(isUrgent) {
+    if (!soundAlertOn) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const freqs = isUrgent ? [880, 1175, 880] : [523, 659];
+      freqs.forEach((f, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = isUrgent ? "triangle" : "sine";
+        osc.frequency.value = f;
+        gain.gain.setValueAtTime(0.18, ctx.currentTime + idx * 0.14);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.14 + 0.13);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(ctx.currentTime + idx * 0.14);
+        osc.stop(ctx.currentTime + idx * 0.14 + 0.14);
+      });
+    } catch (e) {}
+    try {
+      if (navigator.vibrate) navigator.vibrate(isUrgent ? [180, 80, 180] : [120]);
+    } catch (e) {}
+  }
+
+  function showToast(title, body, isUrgent) {
+    const t = el("alertToast");
+    el("alertToastTitle").textContent = title;
+    el("alertToastBody").textContent = body;
+    t.classList.toggle("info", !isUrgent);
+    t.classList.add("show");
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove("show"), 7000);
+  }
+  el("btnCloseToast").addEventListener("click", () => el("alertToast").classList.remove("show"));
+
+  function pushAlert(type, title, detail, ts) {
+    const item = { type, title, detail, t: ts || Date.now() };
+    alertLog.unshift(item);
+    if (alertLog.length > 30) alertLog = alertLog.slice(0, 30);
+    try { localStorage.setItem(LS_ALERTS, JSON.stringify(alertLog)); } catch (e) {}
+    unreadAlertCount++;
+    updateAlertBadge();
+    renderAlertLog();
+
+    const isUrgent = (type === "overspeed");
+    showToast(title, detail, isUrgent);
+    playAlertTone(isUrgent);
+
+    // Native Browser / Mobile PWA Notification API
+    if ("Notification" in window && Notification.permission === "granted") {
+      try {
+        new Notification(title, {
+          body: detail,
+          tag: "brio-" + type,
+          renotify: true
+        });
+      } catch (e) {}
+    }
+  }
+
+  function updateAlertBadge() {
+    const badge = el("alertBadge");
+    if (unreadAlertCount > 0) {
+      badge.textContent = String(unreadAlertCount);
+      badge.style.display = "inline-block";
+    } else {
+      badge.style.display = "none";
+    }
+  }
+
+  function renderAlertLog() {
+    const list = el("alertList");
+    if (!alertLog.length) {
+      list.innerHTML = '<div class="empty-state">No alerts yet. Engine start &amp; speed limit exceed alerts will appear here in real time.</div>';
+      return;
+    }
+    list.innerHTML = alertLog.map(a => {
+      const cls = a.type === "overspeed" ? "overspeed" : (a.type === "engine" ? "engine" : "");
+      const tm = new Date(a.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      return `<div class="alert-item ${cls}">
+        <div>
+          <div class="alert-item-main">${a.title}</div>
+          <div class="alert-item-sub">${a.detail}</div>
+        </div>
+        <div class="alert-item-time">${tm}</div>
+      </div>`;
+    }).join("");
+  }
+
+  function syncAlertButtonUi() {
+    const btn = el("btnAlertsToggle");
+    const enabled = engAlertOn || spdAlertOn;
+    const permGranted = ("Notification" in window) && Notification.permission === "granted";
+    btn.classList.toggle("active", enabled && permGranted);
+    btn.textContent = enabled ? "🔔" : "🔕";
+  }
+
+  el("btnAlertsToggle").addEventListener("click", async () => {
+    if ("Notification" in window && Notification.permission === "default") {
+      try { await Notification.requestPermission(); } catch (e) {}
+    }
+    const anyOn = engAlertOn || spdAlertOn;
+    if (!anyOn) {
+      engAlertOn = true; spdAlertOn = true;
+      localStorage.setItem(LS_ENGALT, "1");
+      localStorage.setItem(LS_SPDALT, "1");
+      showToast("Live Alerts Enabled", "Engine Start & Speed Limit alerts are active.", false);
+    } else {
+      engAlertOn = false; spdAlertOn = false;
+      localStorage.setItem(LS_ENGALT, "0");
+      localStorage.setItem(LS_SPDALT, "0");
+      showToast("Live Alerts Muted", "Tap 🔔 anytime to re-enable alerts.", false);
+    }
+    syncAlertButtonUi();
+  });
+
+  el("btnClearAlerts").addEventListener("click", () => {
+    alertLog = [];
+    unreadAlertCount = 0;
+    try { localStorage.removeItem(LS_ALERTS); } catch (e) {}
+    updateAlertBadge();
+    renderAlertLog();
+  });
+
+  function evaluateLiveAlerts(pt) {
+    if (!pt) return;
+    const isFresh = demoMode || (Date.now() - pt.t < 90_000);
+    const activeLim = (pt.lim && pt.lim > 0) ? Math.min(pt.lim, customMaxSpd) : customMaxSpd;
+    const spd = Math.round(Number(pt.spd) || 0);
+    const engNow = Boolean(pt.eng) || (pt.rpm !== null && pt.rpm > 400);
+
+    if (pt.t > lastSeenTs && isFresh) {
+      // 1. Engine Start / Stop detection
+      if (engAlertOn) {
+        if (pt.ev === "ENG_START" || (prevEngineState === false && engNow === true)) {
+          const srcTxt = pt.src || (pt.rpm !== null ? "OBD+GPS" : "GPS");
+          const coolTxt = pt.cool !== null ? ` • Coolant ${pt.cool}°C` : "";
+          pushAlert("engine", "🚗 Honda Brio Engine Started", `Detected via ${srcTxt}${coolTxt}`, pt.t);
+        } else if (pt.ev === "ENG_STOP" || (prevEngineState === true && engNow === false)) {
+          pushAlert("engine", "🅿️ Honda Brio Engine Stopped", `Parked at ${pt.lat.toFixed(4)}, ${pt.lon.toFixed(4)}`, pt.t);
+        }
+      }
+
+      // 2. Speed Limit Exceeded detection (with 45s cooldown)
+      if (spdAlertOn && (pt.ev === "OVERSPEED" || spd > activeLim)) {
+        const now = Date.now();
+        if (now - lastOverspeedNotifyMs > 45_000) {
+          lastOverspeedNotifyMs = now;
+          const zoneTxt = pt.zone ? ` • ${pt.zone}` : "";
+          pushAlert("overspeed", `⚠️ Speed Limit Exceeded (${spd} km/h)`,
+            `Limit ${activeLim} km/h${zoneTxt} • Gear ${pt.gear || "N"}`, pt.t);
+        }
+      }
+      lastSeenTs = pt.t;
+    }
+    prevEngineState = engNow;
+  }
+
+  // ---------------- ROUTE CLEANER & OSRM SNAP ----------------
   let allPoints = [];
   let latestPoint = null;
   let carMarker = null;
   let routeLine = null;
   let firstFit = true;
 
-  const el = id => document.getElementById(id);
+  let viewMode = localStorage.getItem("brio_view_mode") || "CURRENT";
+  let snapRoadEnabled = false;
+  let lastSnapKey = "";
+  let snappedLatLngs = null;
+
+  function haversineM(lat1, lon1, lat2, lon2) {
+    const R = 6371000;
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLon = (lon2 - lon1) * Math.PI / 180;
+    const a = Math.sin(dLat / 2) ** 2 +
+      Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+      Math.sin(dLon / 2) ** 2;
+    return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function cleanRoutePoints(rawPts) {
+    if (!rawPts || rawPts.length === 0) return { points: [], distKm: 0 };
+    const cleaned = [];
+    let estLat = rawPts[0].lat, estLon = rawPts[0].lon;
+    let variance = 144, lastT = rawPts[0].t;
+    let anchorLat = estLat, anchorLon = estLon;
+    let parked = (Number(rawPts[0].spd) || 0) < 4;
+    let totalM = 0;
+
+    cleaned.push({ ...rawPts[0], lat: estLat, lon: estLon });
+    for (let i = 1; i < rawPts.length; i++) {
+      const p = rawPts[i];
+      const dtSec = Math.max(1, (p.t - lastT) / 1000);
+      const rawJump = haversineM(estLat, estLon, p.lat, p.lon);
+      const spdKmh = Number(p.spd) || 0;
+
+      if (dtSec < 120 && (rawJump / dtSec) > 55 && rawJump > 90) continue;
+      if (dtSec > 300) {
+        estLat = p.lat; estLon = p.lon; anchorLat = p.lat; anchorLon = p.lon;
+        variance = 144; lastT = p.t; parked = spdKmh < 4;
+        cleaned.push({ ...p, lat: estLat, lon: estLon });
+        continue;
+      }
+
+      const distAnchor = haversineM(anchorLat, anchorLon, p.lat, p.lon);
+      if (spdKmh < 4 && distAnchor < 22) { parked = true; lastT = p.t; continue; }
+      if (parked && spdKmh < 5 && distAnchor < 28) { lastT = p.t; continue; }
+      parked = false;
+
+      const prevLat = estLat, prevLon = estLon;
+      const qMps = Math.max(2.5, Math.min(18, (spdKmh / 3.6) * 0.45));
+      variance += Math.min(30, dtSec) * qMps * qMps;
+      const k = variance / (variance + 100);
+      estLat += k * (p.lat - estLat);
+      estLon += k * (p.lon - estLon);
+      variance = (1 - k) * variance;
+      lastT = p.t; anchorLat = estLat; anchorLon = estLon;
+
+      const stepM = haversineM(prevLat, prevLon, estLat, estLon);
+      if (stepM >= 4 && stepM < 2500) {
+        totalM += stepM;
+        cleaned.push({ ...p, lat: estLat, lon: estLon });
+      }
+    }
+    return { points: cleaned, distKm: totalM / 1000 };
+  }
+
+  async function requestOsrmRoadSnap(pts, key) {
+    if (!pts || pts.length < 2) return null;
+    try {
+      const step = Math.max(1, Math.ceil(pts.length / 85));
+      const sampled = [];
+      for (let i = 0; i < pts.length; i += step) sampled.push(pts[i]);
+      if (sampled[sampled.length - 1] !== pts[pts.length - 1]) sampled.push(pts[pts.length - 1]);
+
+      const coords = sampled.map(p => `${p.lon.toFixed(5)},${p.lat.toFixed(5)}`).join(";");
+      const radiuses = sampled.map(() => "25").join(";");
+      const url = `https://router.project-osrm.org/match/v1/driving/${coords}?overview=full&geometries=geojson&radiuses=${radiuses}&gaps=split`;
+      const res = await fetch(url);
+      const data = await res.json();
+      if (data && data.code === "Ok" && data.matchings && data.matchings.length > 0) {
+        const merged = [];
+        data.matchings.forEach(m => {
+          if (m.geometry && m.geometry.coordinates) {
+            m.geometry.coordinates.forEach(c => merged.push([c[1], c[0]]));
+          }
+        });
+        if (merged.length > 1) {
+          lastSnapKey = key;
+          snappedLatLngs = merged;
+          return merged;
+        }
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function syncViewModeUi() {
+    const isCurrent = (viewMode === "CURRENT");
+    const btn = el("btnViewMode");
+    btn.textContent = isCurrent ? "View: Current" : "View: Route";
+    btn.classList.toggle("active", true);
+    el("btnSnapRoad").style.display = isCurrent ? "none" : "block";
+    el("btnSnapRoad").textContent = snapRoadEnabled ? "Snap: ON" : "Snap: OFF";
+    el("btnSnapRoad").classList.toggle("active", snapRoadEnabled);
+  }
 
   function makeCarIcon(headingDeg, isLive) {
     const rot = (headingDeg || 0) - 45;
@@ -581,78 +1216,110 @@
     sel.innerHTML = '<option value="ALL">All Last 5 Days</option>';
     days.forEach(d => {
       const o = document.createElement("option");
-      o.value = d;
-      o.textContent = d;
+      o.value = d; o.textContent = d;
       sel.appendChild(o);
     });
     if (days.includes(prev)) sel.value = prev;
   }
 
   function render() {
+    syncViewModeUi();
     const selectedDay = el("dayFilter").value;
-    const pts = selectedDay === "ALL" ? allPoints : allPoints.filter(p => p.day === selectedDay);
+    const rawPts = selectedDay === "ALL" ? allPoints : allPoints.filter(p => p.day === selectedDay);
+    const cleanedRes = cleanRoutePoints(rawPts);
+    const pts = cleanedRes.points;
 
-    if (routeLine) {
-      map.removeLayer(routeLine);
-      routeLine = null;
-    }
-    if (pts.length > 1) {
-      routeLine = L.polyline(pts.map(p => [p.lat, p.lon]), {
-        color: "#38BDF8",
+    if (routeLine) { map.removeLayer(routeLine); routeLine = null; }
+
+    if (viewMode === "ROUTE" && pts.length > 1) {
+      const snapKey = `${selectedDay}_${pts.length}_${pts[pts.length - 1].t}`;
+      const drawCoords = (snapRoadEnabled && lastSnapKey === snapKey && snappedLatLngs)
+        ? snappedLatLngs
+        : pts.map(p => [p.lat, p.lon]);
+
+      routeLine = L.polyline(drawCoords, {
+        color: snapRoadEnabled && lastSnapKey === snapKey ? "#34D399" : "#38BDF8",
         weight: 4,
-        opacity: 0.88
+        opacity: 0.90
       }).addTo(map);
+
+      if (snapRoadEnabled && lastSnapKey !== snapKey) {
+        requestOsrmRoadSnap(pts, snapKey).then(matched => {
+          if (matched && viewMode === "ROUTE" && snapRoadEnabled) render();
+        });
+      }
       if (firstFit && !followCar) {
         map.fitBounds(routeLine.getBounds(), { padding: [32, 32] });
         firstFit = false;
       }
     }
 
-    // Route stats
-    let maxSpd = 0, sumSpd = 0;
-    pts.forEach(p => {
-      const s = Number(p.spd) || 0;
-      if (s > maxSpd) maxSpd = s;
-      sumSpd += s;
-    });
-    const avgSpd = pts.length ? Math.round(sumSpd / pts.length) : 0;
-    el("valMaxSpd").textContent = `Max ${maxSpd} km/h`;
-    el("valPts").textContent = `${pts.length} pts • Avg ${avgSpd}`;
+    let maxSpd = 0;
+    pts.forEach(p => { const s = Number(p.spd) || 0; if (s > maxSpd) maxSpd = s; });
+    el("valActualRun").textContent = `${cleanedRes.distKm.toFixed(1)} km`;
+    el("valPts").textContent = `Max ${maxSpd} km/h • ${pts.length} clean`;
 
-    if (!latestPoint && allPoints.length > 0) {
-      latestPoint = allPoints[allPoints.length - 1];
-    }
+    if (!latestPoint && allPoints.length > 0) latestPoint = allPoints[allPoints.length - 1];
     if (!latestPoint) return;
+
+    evaluateLiveAlerts(latestPoint);
 
     const ageSec = Math.round((Date.now() - latestPoint.t) / 1000);
     const isLive = demoMode || ageSec <= 120;
+    const spd = Math.round(Number(latestPoint.spd) || 0);
+    const activeLim = (latestPoint.lim && latestPoint.lim > 0)
+      ? Math.min(latestPoint.lim, customMaxSpd)
+      : customMaxSpd;
+    const isOverspeed = spd > activeLim;
+    const isObdFused = (latestPoint.src && latestPoint.src.includes("OBD")) || (latestPoint.rpm !== null && latestPoint.rpm >= 0);
 
-    el("statusDot").className = "dot " + (demoMode ? "demo" : (isLive ? "live" : ""));
-    el("statusText").textContent = demoMode ? "DEMO" : (isLive ? "LIVE" : "PARKED");
+    el("statusDot").className = "dot " + (isOverspeed ? "alert" : (demoMode ? "demo" : (isLive ? "live" : "")));
+    el("statusText").textContent = isOverspeed ? "OVERSPEED" : (demoMode ? "DEMO" : (isLive ? "LIVE" : "PARKED"));
 
     const dt = new Date(latestPoint.t);
-    el("lastUpdated").textContent = (demoMode ? "Demo telemetry • " : "Updated ") +
+    el("lastUpdated").textContent = (demoMode ? "Demo • " : "Updated ") +
       dt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
-    el("hudSpeed").textContent = Math.round(latestPoint.spd || 0);
+    // HUD & Speed Limit Sign
+    el("hudSpeed").textContent = spd;
     el("hudGear").textContent = latestPoint.gear || "N";
+    el("hudLimit").textContent = activeLim;
+    el("speedHud").classList.toggle("overspeed", isOverspeed);
+    el("limitSign").classList.toggle("exceeded", isOverspeed);
+
+    // Fusion Chip & Cards
+    const fusionLabel = latestPoint.src || (isObdFused ? "OBD+GPS" : "GPS KALMAN");
+    el("fusionChipText").textContent = isObdFused ? `⚡ ${fusionLabel} FUSION` : `🛰 ${fusionLabel}`;
+    el("fusionChip").classList.toggle("obd", isObdFused);
+    el("valFusionMode").textContent = isObdFused ? `${fusionLabel} FUSION` : "GPS KALMAN";
+    el("valFusionShort").textContent = isObdFused ? "OBD+GPS Fused" : "GPS Only (No OBD)";
+    el("valFusionDetail").textContent = isObdFused
+      ? "OBD Zero-Velocity Lock + Tire Calibrated"
+      : "Auto-upgrades when ELM327 OBD connects";
+
+    // Detailed Telemetry Cards
+    el("coordLabel").textContent = `${latestPoint.lat.toFixed(4)}, ${latestPoint.lon.toFixed(4)}`;
+    el("valSpeedLim").textContent = `${spd} / ${activeLim} km/h`;
+    el("valSpeedLim").className = "card-v " + (isOverspeed ? "red" : "cyan");
+    el("cardSpeedLimit").classList.toggle("warn", isOverspeed);
+    el("valZone").textContent = isOverspeed
+      ? `EXCEEDED by +${spd - activeLim} km/h`
+      : (latestPoint.zone || "Normal Corridor");
+
+    const engOn = Boolean(latestPoint.eng) || (latestPoint.rpm !== null && latestPoint.rpm > 400);
+    el("valEngBadge").textContent = engOn ? "ENGINE ON" : "PARKED / OFF";
+    el("valEngBadge").className = "card-v " + (engOn ? "green" : "");
+    el("cardEngineState").classList.toggle("good", engOn);
+    el("valRpm").textContent = latestPoint.rpm !== null ? `${latestPoint.rpm} RPM • Gear ${latestPoint.gear || "N"}` : `Gear ${latestPoint.gear || "N"} (No OBD)`;
 
     el("valTrip").textContent = (latestPoint.trip !== undefined ? Number(latestPoint.trip).toFixed(1) : "--") + " km";
     el("valOdo").textContent = latestPoint.odo ? `ODO ${Number(latestPoint.odo).toLocaleString()} km` : "ODO --";
-
-    el("valEngine").textContent = latestPoint.cool !== null && latestPoint.cool !== undefined ? `${latestPoint.cool}°C` : "No OBD";
-    el("valRpm").textContent = latestPoint.rpm !== null && latestPoint.rpm !== undefined ? `${latestPoint.rpm} RPM` : (latestPoint.eng ? "Engine ON" : "Engine OFF");
-
-    el("valFuel").textContent = latestPoint.fuel !== null && latestPoint.fuel !== undefined ? `${latestPoint.fuel}%` : "OBD N/A";
-    const kmplTxt = latestPoint.kmpl ? `${latestPoint.kmpl} km/L` : "-- km/L";
-    const rngTxt  = latestPoint.rng  ? ` • ${latestPoint.rng} km` : "";
-    el("valKmpl").textContent = kmplTxt + rngTxt;
-
-    el("valWx").textContent = (latestPoint.temp !== null && latestPoint.temp !== undefined ? `${latestPoint.temp}°C ` : "") + (latestPoint.wx || "--");
-    el("valAqi").textContent = latestPoint.aqi !== null && latestPoint.aqi !== undefined ? `AQI ${latestPoint.aqi}` : "AQI --";
-
-    el("valDsp").textContent = (latestPoint.dsp || "ATMOS 30Hz").replace("ATMOS ", "");
-    el("valEngState").textContent = latestPoint.eng ? "Ignition + Engine" : "ACC / Parked";
+    el("valEngine").textContent = latestPoint.cool !== null ? `${latestPoint.cool}°C` : "No OBD";
+    el("valFuel").textContent = latestPoint.fuel !== null ? `${latestPoint.fuel}%` : "OBD N/A";
+    el("valKmpl").textContent = (latestPoint.kmpl ? `${latestPoint.kmpl} km/L` : "-- km/L") + (latestPoint.rng ? ` • ${latestPoint.rng} km` : "");
+    el("valWx").textContent = (latestPoint.temp !== null ? `${latestPoint.temp}°C ` : "") + (latestPoint.wx || "--");
+    el("valAqi").textContent = latestPoint.aqi !== null ? `AQI ${latestPoint.aqi}` : "AQI --";
+    el("valAudioDsp").textContent = (latestPoint.dsp || "ATMOS 30Hz").replace("ATMOS ", "");
 
     const icon = makeCarIcon(latestPoint.hdg, isLive);
     if (!carMarker) {
@@ -663,8 +1330,8 @@
     }
     carMarker.bindPopup(
       `<b>Honda Brio i-VTEC</b><br>` +
-      `Speed: <b>${latestPoint.spd} km/h</b> (${latestPoint.gear || "N"})<br>` +
-      `Coords: ${latestPoint.lat.toFixed(5)}, ${latestPoint.lon.toFixed(5)}<br>` +
+      `Speed: <b>${spd} km/h</b> (Limit ${activeLim}) • Gear <b>${latestPoint.gear || "N"}</b><br>` +
+      `Engine: <b>${engOn ? "ON" : "OFF"}</b> • Source: ${fusionLabel}<br>` +
       `${dt.toLocaleString()}`
     );
 
@@ -674,10 +1341,7 @@
   }
 
   async function fetchLive() {
-    if (!apiUrl) {
-      el("setupBanner").style.display = "flex";
-      return;
-    }
+    if (!apiUrl) { el("setupBanner").style.display = "flex"; return; }
     el("setupBanner").style.display = "none";
     demoMode = false;
     try {
@@ -689,9 +1353,7 @@
       const res = await fetch(url, { method: "GET", redirect: "follow" });
       const text = await res.text();
       let data;
-      try {
-        data = JSON.parse(text);
-      } catch (parseErr) {
+      try { data = JSON.parse(text); } catch (e) {
         el("statusDot").className = "dot";
         el("statusText").textContent = "ACCESS ERR";
         el("lastUpdated").textContent = "Set Apps Script access to 'Anyone'";
@@ -700,7 +1362,7 @@
       if (!data.ok) {
         el("statusDot").className = "dot";
         el("statusText").textContent = "AUTH ERR";
-        el("lastUpdated").textContent = data.error || "Check secret key (3977)";
+        el("lastUpdated").textContent = data.error || "Check secret key";
         return;
       }
       allPoints = (data.points || []).filter(p => !isNaN(p.lat) && !isNaN(p.lon));
@@ -726,24 +1388,25 @@
     const now = Date.now();
     const today = new Date(now).toISOString().slice(0, 10);
     const coords = [
-      [22.7912, 88.3270, 0, "N", 42],
-      [22.7945, 88.3252, 28, "D2", 52],
-      [22.7990, 88.3228, 46, "D3", 64],
-      [22.8045, 88.3204, 62, "D4", 76],
-      [22.8102, 88.3186, 74, "D4", 82],
-      [22.8165, 88.3172, 68, "D4", 84]
+      [22.7912, 88.3270, 0,  "N",  42, 0,    false, 60, "GT Road Baidyabati", "OBD+GPS", ""],
+      [22.7945, 88.3252, 28, "2",  54, 1850, true,  60, "GT Road Baidyabati", "OBD+GPS", "ENG_START"],
+      [22.7990, 88.3228, 46, "3",  66, 2240, true,  60, "NH19 Serampore Crossing", "OBD+GPS", ""],
+      [22.8045, 88.3204, 62, "4",  76, 2410, true,  60, "NH19 Serampore Crossing", "OBD+GPS", ""],
+      [22.8102, 88.3186, 86, "5",  82, 2780, true,  60, "NH19 Serampore Crossing", "OBD+GPS", "OVERSPEED"]
     ];
     allPoints = coords.map((c, i) => ({
-      t: now - (coords.length - 1 - i) * 15000,
+      t: now - (coords.length - 1 - i) * 12000,
       day: today,
       lat: c[0], lon: c[1], hdg: 342,
       spd: c[2], gear: c[3],
-      trip: +(i * 0.7).toFixed(1), odo: 69397 + i * 0.7,
-      rpm: c[2] === 0 ? 780 : Math.round(c[2] * 36),
-      cool: c[4], fuel: 64, kmpl: 17.4, rng: 390,
+      trip: +(i * 0.8).toFixed(1), odo: 69397 + i * 0.8,
+      rpm: c[5], cool: c[4], fuel: 64, kmpl: 17.6, rng: 394,
       temp: 24, wx: "CLEAR", aqi: 42,
-      dsp: "ATMOS 30Hz • CABIN", eng: true
+      dsp: "ATMOS 30Hz • CABIN", eng: c[6],
+      lim: c[7], zone: c[8], src: c[9], ev: c[10]
     }));
+    lastSeenTs = 0;
+    prevEngineState = false;
     latestPoint = allPoints[allPoints.length - 1];
     followCar = true;
     btnFollow.textContent = "Follow: ON";
@@ -772,11 +1435,31 @@
     a.click();
   }
 
-  // Controls
+  // ---------------- CONTROLS & SETTINGS ----------------
+  el("btnViewMode").addEventListener("click", () => {
+    viewMode = (viewMode === "CURRENT") ? "ROUTE" : "CURRENT";
+    localStorage.setItem("brio_view_mode", viewMode);
+    if (viewMode === "CURRENT") {
+      followCar = true; btnFollow.textContent = "Follow: ON"; btnFollow.classList.add("active");
+    } else {
+      followCar = false; btnFollow.textContent = "Follow: OFF"; btnFollow.classList.remove("active");
+      firstFit = true;
+    }
+    render();
+    if (viewMode === "ROUTE" && routeLine) map.fitBounds(routeLine.getBounds(), { padding: [32, 32] });
+    else if (viewMode === "CURRENT" && latestPoint) map.setView([latestPoint.lat, latestPoint.lon], Math.max(map.getZoom(), 16), { animate: true });
+  });
+
+  el("btnSnapRoad").addEventListener("click", () => {
+    snapRoadEnabled = !snapRoadEnabled;
+    if (!snapRoadEnabled) { snappedLatLngs = null; lastSnapKey = ""; }
+    render();
+  });
+
   el("dayFilter").addEventListener("change", () => {
-    followCar = false;
-    btnFollow.textContent = "Follow: OFF";
-    btnFollow.classList.remove("active");
+    viewMode = "ROUTE";
+    localStorage.setItem("brio_view_mode", viewMode);
+    followCar = false; btnFollow.textContent = "Follow: OFF"; btnFollow.classList.remove("active");
     render();
     if (routeLine) map.fitBounds(routeLine.getBounds(), { padding: [30, 30] });
   });
@@ -787,36 +1470,61 @@
     window.open(`https://www.google.com/maps/search/?api=1&query=${latestPoint.lat},${latestPoint.lon}`, "_blank");
   });
 
-  // Settings Modal
   const modal = el("settingsModal");
   el("btnSettings").addEventListener("click", () => {
     el("inpUrl").value = apiUrl;
     el("inpKey").value = apiKey;
+    el("inpMaxSpeed").value = String(customMaxSpd);
     el("inpPoll").value = String(pollMs);
+    el("chkEngAlert").checked = engAlertOn;
+    el("chkSpeedAlert").checked = spdAlertOn;
+    el("chkSoundAlert").checked = soundAlertOn;
     modal.classList.add("open");
   });
   el("btnCloseModal").addEventListener("click", () => modal.classList.remove("open"));
   el("btnLoadDemo").addEventListener("click", () => { modal.classList.remove("open"); loadDemoData(); });
   el("btnDemoQuick").addEventListener("click", loadDemoData);
-  el("btnSaveSettings").addEventListener("click", () => {
+  el("btnTestAlert").addEventListener("click", async () => {
+    if ("Notification" in window && Notification.permission === "default") {
+      try { await Notification.requestPermission(); } catch (e) {}
+    }
+    pushAlert("overspeed", "⚠️ Test Speed & Engine Alert", "Live notifications, chime, and vibration are working!", Date.now());
+    syncAlertButtonUi();
+  });
+  el("btnSaveSettings").addEventListener("click", async () => {
+    if ("Notification" in window && Notification.permission === "default" && (el("chkEngAlert").checked || el("chkSpeedAlert").checked)) {
+      try { await Notification.requestPermission(); } catch (e) {}
+    }
     apiUrl = el("inpUrl").value.trim();
     apiKey = el("inpKey").value.trim();
+    customMaxSpd = Math.max(30, Math.min(160, parseInt(el("inpMaxSpeed").value, 10) || 80));
     pollMs = parseInt(el("inpPoll").value, 10) || 10000;
+    engAlertOn = el("chkEngAlert").checked;
+    spdAlertOn = el("chkSpeedAlert").checked;
+    soundAlertOn = el("chkSoundAlert").checked;
+
     localStorage.setItem(LS_URL, apiUrl);
     localStorage.setItem(LS_KEY, apiKey);
+    localStorage.setItem(LS_MAXSPD, String(customMaxSpd));
     localStorage.setItem(LS_POLL, String(pollMs));
+    localStorage.setItem(LS_ENGALT, engAlertOn ? "1" : "0");
+    localStorage.setItem(LS_SPDALT, spdAlertOn ? "1" : "0");
+    localStorage.setItem(LS_SNDALT, soundAlertOn ? "1" : "0");
+
     modal.classList.remove("open");
+    syncAlertButtonUi();
     restartPolling();
     fetchLive();
   });
 
   function restartPolling() {
     if (pollTimer) clearInterval(pollTimer);
-    pollTimer = setInterval(() => {
-      if (!demoMode && apiUrl) fetchLive();
-    }, pollMs);
+    pollTimer = setInterval(() => { if (!demoMode && apiUrl) fetchLive(); }, pollMs);
   }
 
+  syncViewModeUi();
+  syncAlertButtonUi();
+  renderAlertLog();
   if (apiUrl) {
     fetchLive();
     restartPolling();
