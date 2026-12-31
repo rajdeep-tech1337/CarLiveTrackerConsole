@@ -694,6 +694,26 @@
       max-height: 240px;
       overflow-y: auto;
     }
+    .route-legend {
+      position: absolute;
+      left: 10px;
+      bottom: 56px;
+      z-index: 800;
+      background: rgba(9, 14, 22, 0.90);
+      border: 1px solid #263A50;
+      border-radius: 8px;
+      padding: 4px 8px;
+      font-size: 9.5px;
+      font-weight: 700;
+      color: var(--muted);
+      backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      gap: 8px;
+    }
+    .route-legend.show { display: flex; }
+    .leg-item { display: inline-flex; align-items: center; gap: 4px; }
+    .leg-swatch { width: 10px; height: 3px; border-radius: 2px; display: inline-block; }
     .os-row {
       background: rgba(45, 12, 16, 0.55);
       border: 1px solid rgba(239, 68, 68, 0.45);
@@ -705,7 +725,13 @@
       justify-content: space-between;
       gap: 8px;
     }
+    .os-row.zone-vio {
+      background: rgba(54, 41, 8, 0.58);
+      border-color: rgba(250, 204, 21, 0.45);
+      border-left-color: #FACC15;
+    }
     .os-main { font-size: 11.5px; font-weight: 800; color: #FCA5A5; }
+    .os-row.zone-vio .os-main { color: #FDE047; }
     .os-sub { font-size: 10px; color: var(--muted); margin-top: 2px; }
     .btn-locate {
       background: rgba(239, 68, 68, 0.2);
@@ -769,6 +795,12 @@
           <div class="limit-sign-val" id="hudLimit">80</div>
           <div class="limit-sign-lbl">LIMIT</div>
         </div>
+      </div>
+
+      <div class="route-legend" id="routeLegend">
+        <span class="leg-item"><span class="leg-swatch" style="background:#38BDF8"></span>Normal</span>
+        <span class="leg-item"><span class="leg-swatch" style="background:#FACC15"></span>Zone Limit</span>
+        <span class="leg-item"><span class="leg-swatch" style="background:#EF4444"></span>Global Limit</span>
       </div>
 
       <div class="fusion-chip" id="fusionChip">
@@ -1224,6 +1256,29 @@
     renderAlertLog();
   });
 
+  /**
+   * Filters out fake/hardcoded default ODO rows (e.g. 69397 or sudden >2000 km bogus jumps)
+   * so the web app always displays the car's last real odometer reading.
+   */
+  function resolveRealOdo(latestPt, allPts) {
+    const isFakeDefault = v => !v || isNaN(v) || v < 100 || (v >= 69390 && v <= 69650);
+    const candidates = (allPts || []).map(p => Number(p.odo)).filter(v => !isFakeDefault(v));
+    if (!candidates.length) {
+      const lv = latestPt ? Number(latestPt.odo) : 0;
+      return isFakeDefault(lv) ? null : lv;
+    }
+    // Find median of non-default readings to reject isolated >2000 km bogus spikes (e.g. 63k vs 53.6k)
+    const sorted = candidates.slice().sort((a, b) => a - b);
+    const med = sorted[Math.floor(sorted.length / 2)];
+    for (let i = (allPts || []).length - 1; i >= 0; i--) {
+      const v = Number(allPts[i].odo);
+      if (!isFakeDefault(v) && Math.abs(v - med) <= 2000) {
+        return v;
+      }
+    }
+    return med;
+  }
+
   function formatAge(ageSec) {
     if (ageSec < 60) return `${Math.max(0, ageSec)}s ago`;
     const mins = Math.floor(ageSec / 60);
@@ -1408,6 +1463,85 @@
       }
     }
     return { lim: customMaxSpd, zone: pt.zone || "" };
+  }
+
+  /**
+   * Classifies a GPS point's speed violation severity:
+   * - "GLOBAL": exceeded global Max Speed Alert (Red track)
+   * - "ZONE":   exceeded a lower road/zone-specific speed limit (Yellow track)
+   * - "NORMAL": within all limits (Cyan/Green track)
+   */
+  function classifyViolation(pt) {
+    const spd = Math.round(Number(pt.spd) || 0);
+    const zInfo = resolveSpeedZone(pt);
+    if (spd > customMaxSpd) {
+      return { kind: "GLOBAL", spd, lim: customMaxSpd, zone: zInfo.zone || "Global Limit" };
+    }
+    if (spd > zInfo.lim) {
+      return { kind: "ZONE", spd, lim: zInfo.lim, zone: zInfo.zone || "Zone Limit" };
+    }
+    return { kind: "NORMAL", spd, lim: zInfo.lim, zone: zInfo.zone || "" };
+  }
+
+  /**
+   * Builds contiguous colored track stretches (from start point to end point)
+   * for Zone-Specific (Yellow) and Global (Red) speed limit violations.
+   */
+  function buildViolationTrackSegments(pts) {
+    const segments = [];
+    if (!pts || pts.length < 2) return segments;
+
+    let cur = null;
+    for (let i = 1; i < pts.length; i++) {
+      const prev = pts[i - 1];
+      const curr = pts[i];
+      const dtSec = (curr.t - prev.t) / 1000;
+      if (dtSec > 300) {
+        if (cur) { segments.push(cur); cur = null; }
+        continue;
+      }
+
+      const vCurr = classifyViolation(curr);
+      const vPrev = classifyViolation(prev);
+      // Severity of the segment [prev -> curr]: GLOBAL overrides ZONE
+      let segKind = "NORMAL";
+      let segInfo = vCurr;
+      if (vCurr.kind === "GLOBAL" || vPrev.kind === "GLOBAL") {
+        segKind = "GLOBAL";
+        segInfo = (vCurr.kind === "GLOBAL") ? vCurr : vPrev;
+      } else if (vCurr.kind === "ZONE" || vPrev.kind === "ZONE") {
+        segKind = "ZONE";
+        segInfo = (vCurr.kind === "ZONE") ? vCurr : vPrev;
+      }
+
+      if (segKind !== "NORMAL") {
+        if (cur && cur.kind === segKind) {
+          cur.coords.push([curr.lat, curr.lon]);
+          cur.endT = curr.t;
+          if (segInfo.spd > cur.peakSpd) {
+            cur.peakSpd = segInfo.spd;
+            cur.lim = segInfo.lim;
+            cur.zone = segInfo.zone || cur.zone;
+          }
+        } else {
+          if (cur) segments.push(cur);
+          cur = {
+            kind: segKind,
+            coords: [[prev.lat, prev.lon], [curr.lat, curr.lon]],
+            startT: prev.t,
+            endT: curr.t,
+            peakSpd: segInfo.spd,
+            lim: segInfo.lim,
+            zone: segInfo.zone || (segKind === "GLOBAL" ? "Global Limit" : "Zone Limit")
+          };
+        }
+      } else if (cur) {
+        segments.push(cur);
+        cur = null;
+      }
+    }
+    if (cur) segments.push(cur);
+    return segments;
   }
 
   function evaluateLiveAlerts(pt) {
@@ -1682,6 +1816,7 @@
         if (activeOs && (p.t - activeOs.endT) <= 60_000) {
           activeOs.endT = p.t;
           activeOs.durSec += Math.min(60, dtSec || 10);
+          if (spd > customMaxSpd) activeOs.kind = "GLOBAL";
           if (spd > activeOs.peakSpd) {
             activeOs.peakSpd = spd;
             activeOs.lim = lim;
@@ -1697,6 +1832,7 @@
             overspeedEvents.push(activeOs);
           }
           activeOs = {
+            kind: (spd > customMaxSpd) ? "GLOBAL" : "ZONE",
             startT: p.t,
             endT: p.t,
             durSec: Math.max(5, Math.min(30, dtSec || 10)),
@@ -1775,9 +1911,11 @@
     } else {
       list.innerHTML = r.overspeedEvents.slice().reverse().map((ev, idx) => {
         const tm = new Date(ev.startT).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-        return `<div class="os-row">
+        const isZoneOnly = (ev.kind === "ZONE");
+        const tagLbl = isZoneOnly ? "ZONE" : "GLOBAL";
+        return `<div class="os-row ${isZoneOnly ? "zone-vio" : ""}">
           <div>
-            <div class="os-main">${ev.peakSpd} km/h in ${ev.lim} km/h zone (+${ev.excess})</div>
+            <div class="os-main">[${tagLbl}] ${ev.peakSpd} km/h in ${ev.lim} km/h (+${ev.excess})</div>
             <div class="os-sub">${tm} • ${ev.zone} • Gear ${ev.gear} • ~${formatDuration(ev.durSec)}</div>
           </div>
           <button class="btn-locate" data-lat="${ev.lat}" data-lon="${ev.lon}" data-spd="${ev.peakSpd}" data-lim="${ev.lim}" data-zone="${ev.zone}">Locate</button>
@@ -1852,22 +1990,9 @@
       renderReportModal();
     }
 
+    el("routeLegend").classList.toggle("show", viewMode === "ROUTE" && pts.length > 1);
+
     if (viewMode === "ROUTE" && pts.length > 1) {
-      // Plot clickable red markers wherever the speed limit was exceeded
-      lastTripReport.overspeedEvents.forEach(ev => {
-        L.circleMarker([ev.lat, ev.lon], {
-          radius: 7,
-          color: "#FFFFFF",
-          weight: 2,
-          fillColor: "#EF4444",
-          fillOpacity: 0.95
-        }).bindPopup(
-          `<b>⚠️ Speed Limit Exceeded</b><br>` +
-          `<b>${ev.peakSpd} km/h</b> in ${ev.lim} km/h zone (+${ev.excess})<br>` +
-          `${ev.zone} • Gear ${ev.gear}<br>` +
-          `${new Date(ev.startT).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`
-        ).addTo(overspeedLayer);
-      });
       const snapKey = `${selectedDay}_${pts.length}_${pts[pts.length - 1].t}`;
       const drawCoords = (snapRoadEnabled && lastSnapKey === snapKey && snappedLatLngs)
         ? snappedLatLngs
@@ -1876,8 +2001,41 @@
       routeLine = L.polyline(drawCoords, {
         color: snapRoadEnabled && lastSnapKey === snapKey ? "#34D399" : "#38BDF8",
         weight: 4,
-        opacity: 0.90
+        opacity: 0.85
       }).addTo(map);
+
+      // Draw full colored violation stretches (from start to end): Yellow = Zone Limit, Red = Global Limit
+      const vioSegments = buildViolationTrackSegments(pts);
+      vioSegments.forEach(seg => {
+        const isGlobal = (seg.kind === "GLOBAL");
+        const col = isGlobal ? "#EF4444" : "#FACC15";
+        const sTime = new Date(seg.startT).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+        const eTime = new Date(seg.endT).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+        const popupHtml =
+          `<b>${isGlobal ? "🚨 Global Speed Limit Violated" : "⚠️ Zone Speed Limit Violated"}</b><br>` +
+          `Peak: <b>${seg.peakSpd} km/h</b> (Limit ${seg.lim} km/h)<br>` +
+          `${seg.zone}<br>` +
+          `${sTime} → ${eTime}`;
+
+        L.polyline(seg.coords, {
+          color: col,
+          weight: 6,
+          opacity: 0.96,
+          lineCap: "round",
+          lineJoin: "round"
+        }).bindPopup(popupHtml).addTo(overspeedLayer);
+
+        // Mark start & end of the violation stretch
+        [seg.coords[0], seg.coords[seg.coords.length - 1]].forEach(ptCoord => {
+          L.circleMarker(ptCoord, {
+            radius: 4.5,
+            color: "#090F17",
+            weight: 1.5,
+            fillColor: col,
+            fillOpacity: 1
+          }).bindPopup(popupHtml).addTo(overspeedLayer);
+        });
+      });
 
       if (snapRoadEnabled && lastSnapKey !== snapKey) {
         requestOsrmRoadSnap(pts, snapKey).then(matched => {
@@ -1949,7 +2107,8 @@
     el("valRpm").textContent = comp.engSub;
 
     el("valTrip").textContent = (latestPoint.trip !== undefined ? Number(latestPoint.trip).toFixed(1) : "--") + " km";
-    el("valOdo").textContent = latestPoint.odo ? `ODO ${Number(latestPoint.odo).toLocaleString()} km` : "ODO --";
+    const validOdo = resolveRealOdo(latestPoint, allPoints);
+    el("valOdo").textContent = validOdo ? `ODO ${Math.round(validOdo).toLocaleString()} km` : "ODO --";
     el("valEngine").textContent = latestPoint.cool !== null ? `${latestPoint.cool}°C` : "No OBD";
     el("valFuel").textContent = latestPoint.fuel !== null ? `${latestPoint.fuel}%` : "OBD N/A";
     el("valKmpl").textContent = (latestPoint.kmpl ? `${latestPoint.kmpl} km/L` : "-- km/L") + (latestPoint.rng ? ` • ${latestPoint.rng} km` : "");
