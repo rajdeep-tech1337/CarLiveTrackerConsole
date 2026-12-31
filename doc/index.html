@@ -323,23 +323,57 @@
     }
     .fusion-chip.obd { border-color: rgba(52, 211, 153, 0.65); color: var(--green); }
 
-    /* CAR MARKER */
-    .car-pin { position: relative; width: 30px; height: 30px; display: grid; place-items: center; }
+    /* 3D BRIO HATCHBACK MARKER */
+    .car-pin {
+      position: relative;
+      width: 68px;
+      height: 68px;
+      display: grid;
+      place-items: center;
+      perspective: 420px;
+      overflow: visible;
+    }
     .car-ring {
       position: absolute;
-      width: 30px; height: 30px;
+      width: 44px;
+      height: 44px;
       border-radius: 50%;
-      background: rgba(56, 189, 248, 0.25);
-      border: 1.5px solid rgba(56, 189, 248, 0.7);
+      background: rgba(56, 189, 248, 0.16);
+      border: 1.5px solid rgba(56, 189, 248, 0.72);
       animation: radar 2s infinite;
     }
-    .car-arrow {
-      width: 18px; height: 18px;
-      background: var(--red);
-      border: 2px solid #FFFFFF;
-      border-radius: 50% 50% 50% 2px;
-      transform: rotate(135deg);
-      box-shadow: 0 0 12px rgba(239, 68, 68, 0.9);
+    .car-3d-stage {
+      position: relative;
+      width: 54px;
+      height: 54px;
+      transform-style: preserve-3d;
+      transform: rotateX(24deg) rotateZ(var(--hdg, 0deg));
+      transition: transform 0.28s ease-out;
+      filter: drop-shadow(0 9px 10px rgba(0, 0, 0, 0.75)) drop-shadow(0 0 8px rgba(239, 68, 68, 0.35));
+    }
+    .car-3d-shadow {
+      position: absolute;
+      left: 11px;
+      top: 12px;
+      width: 32px;
+      height: 42px;
+      border-radius: 13px;
+      background: rgba(0, 0, 0, 0.58);
+      transform: translateZ(-6px) translate(2px, 5px);
+      filter: blur(3px);
+    }
+    .car-3d-svg {
+      position: relative;
+      width: 54px;
+      height: 54px;
+      transform: translateZ(6px);
+      overflow: visible;
+    }
+    .car-pin.parked .car-3d-stage {
+      filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.72));
+    }
+    .car-pin.overspeed .car-3d-stage {
+      filter: drop-shadow(0 10px 14px rgba(239, 68, 68, 0.85));
     }
     @keyframes radar {
       0% { transform: scale(0.75); opacity: 0.9; }
@@ -1064,12 +1098,38 @@
     renderAlertLog();
   });
 
+  function inferEngineState(pt, allPts) {
+    const spd = Math.round(Number(pt.spd) || 0);
+    const hasObdRpm = pt.rpm !== null && pt.rpm !== undefined && pt.rpm >= 0;
+
+    // 1. Trust OBD if connected
+    if (hasObdRpm) {
+      if (pt.rpm > 450) return { on: true, label: "ENGINE ON", src: "OBD" };
+      if (pt.rpm === 0 && spd < 3) return { on: false, label: "PARKED / OFF", src: "OBD" };
+    }
+
+    // 2. Trust explicit engine flag if set
+    if (Boolean(pt.eng)) return { on: true, label: "ENGINE ON", src: "ACC/ENG" };
+
+    // 3. GPS motion inference (no OBD needed)
+    if (spd >= 5) return { on: true, label: "ENGINE ON", src: "GPS MOVE" };
+
+    // 4. Hysteresis: hold IDLING for 3 min after last movement (avoids flickering at red lights)
+    const THREE_MIN = 180_000;
+    const recentMove = (allPts || []).some(p =>
+      p.t <= pt.t && (pt.t - p.t) <= THREE_MIN && (Number(p.spd) || 0) >= 5
+    );
+    if (recentMove) return { on: true, label: "IDLING", src: "GPS HOLD" };
+
+    return { on: false, label: "PARKED / OFF", src: "GPS PARK" };
+  }
+
   function evaluateLiveAlerts(pt) {
     if (!pt) return;
     const isFresh = demoMode || (Date.now() - pt.t < 90_000);
     const activeLim = (pt.lim && pt.lim > 0) ? Math.min(pt.lim, customMaxSpd) : customMaxSpd;
     const spd = Math.round(Number(pt.spd) || 0);
-    const engNow = Boolean(pt.eng) || (pt.rpm !== null && pt.rpm > 400);
+    const engNow = inferEngineState(pt, allPoints).on;
 
     if (pt.t > lastSeenTs && isFresh) {
       // 1. Engine Start / Stop detection
@@ -1207,13 +1267,57 @@
     el("btnSnapRoad").classList.toggle("active", snapRoadEnabled);
   }
 
-  function makeCarIcon(headingDeg, isLive) {
-    const rot = (headingDeg || 0) - 45;
+  function makeCarIcon(headingDeg, isLive, isOverspeed) {
+    const hdg = Number(headingDeg) || 0;
+    const stateCls = isOverspeed ? "overspeed" : (isLive ? "" : "parked");
+    const svg = `
+      <svg class="car-3d-svg" viewBox="0 0 64 64" aria-hidden="true">
+        <defs>
+          <linearGradient id="brioBody" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#FF6B6B"/>
+            <stop offset="48%" stop-color="#DC2626"/>
+            <stop offset="100%" stop-color="#7F1D1D"/>
+          </linearGradient>
+          <linearGradient id="brioRoof" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#F87171"/>
+            <stop offset="100%" stop-color="#991B1B"/>
+          </linearGradient>
+          <linearGradient id="brioGlass" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.82"/>
+            <stop offset="100%" stop-color="#0F172A" stop-opacity="0.96"/>
+          </linearGradient>
+        </defs>
+        <!-- Wheels / arches -->
+        <rect x="13" y="15" width="4.5" height="10" rx="2" fill="#090D14"/>
+        <rect x="46.5" y="15" width="4.5" height="10" rx="2" fill="#090D14"/>
+        <rect x="13" y="40" width="4.5" height="10" rx="2" fill="#090D14"/>
+        <rect x="46.5" y="40" width="4.5" height="10" rx="2" fill="#090D14"/>
+        <!-- Side mirrors -->
+        <rect x="11" y="25" width="5" height="4" rx="1.5" fill="#B91C1C" stroke="#FCA5A5" stroke-width="0.6"/>
+        <rect x="48" y="25" width="5" height="4" rx="1.5" fill="#B91C1C" stroke="#FCA5A5" stroke-width="0.6"/>
+        <!-- Hatchback chassis -->
+        <path d="M21 8 Q32 5.5 43 8 L47.5 16.5 L48.5 49.5 Q48.5 56 41.5 57.5 L22.5 57.5 Q15.5 56 15.5 49.5 L16.5 16.5 Z"
+              fill="url(#brioBody)" stroke="#FECACA" stroke-width="1.1"/>
+        <!-- Hood crease & JDM accent -->
+        <line x1="32" y1="9" x2="32" y2="20" stroke="#FCA5A5" stroke-width="0.8" stroke-opacity="0.6"/>
+        <!-- Front windshield -->
+        <path d="M21 20.5 Q32 18.5 43 20.5 L45 28.5 Q32 27 19 28.5 Z" fill="url(#brioGlass)" stroke="#E2E8F0" stroke-width="0.6"/>
+        <!-- Cabin roof -->
+        <rect x="20.5" y="29.5" width="23" height="15.5" rx="4.2" fill="url(#brioRoof)" stroke="#FCA5A5" stroke-width="0.6" stroke-opacity="0.55"/>
+        <!-- Rear hatchback glass -->
+        <path d="M20.5 46.5 Q32 45.5 43.5 46.5 L42 52.5 Q32 53.5 22 52.5 Z" fill="url(#brioGlass)"/>
+        <!-- Headlights (front = top of SVG, heading 0 deg) -->
+        <ellipse cx="21.5" cy="11.5" rx="3.4" ry="1.8" fill="#FEF08A"/>
+        <ellipse cx="42.5" cy="11.5" rx="3.4" ry="1.8" fill="#FEF08A"/>
+        <!-- Taillights -->
+        <rect x="19.5" y="54.5" width="7.5" height="2.2" rx="1" fill="#FF2A2A"/>
+        <rect x="37" y="54.5" width="7.5" height="2.2" rx="1" fill="#FF2A2A"/>
+      </svg>`;
     return L.divIcon({
       className: "",
-      html: `<div class="car-pin">${isLive ? '<div class="car-ring"></div>' : ''}<div class="car-arrow" style="transform:rotate(${rot}deg)"></div></div>`,
-      iconSize: [30, 30],
-      iconAnchor: [15, 15]
+      html: `<div class="car-pin ${stateCls}">${isLive ? '<div class="car-ring"></div>' : ''}<div class="car-3d-stage" style="--hdg:${hdg}deg"><div class="car-3d-shadow"></div>${svg}</div></div>`,
+      iconSize: [68, 68],
+      iconAnchor: [34, 34]
     });
   }
 
@@ -1314,8 +1418,9 @@
       ? `EXCEEDED by +${spd - activeLim} km/h`
       : (latestPoint.zone || "Normal Corridor");
 
-    const engOn = Boolean(latestPoint.eng) || (latestPoint.rpm !== null && latestPoint.rpm > 400);
-    el("valEngBadge").textContent = engOn ? "ENGINE ON" : "PARKED / OFF";
+    const engState = inferEngineState(latestPoint, allPoints);
+    const engOn = engState.on;
+    el("valEngBadge").textContent = engState.label;
     el("valEngBadge").className = "card-v " + (engOn ? "green" : "");
     el("cardEngineState").classList.toggle("good", engOn);
     el("valRpm").textContent = latestPoint.rpm !== null ? `${latestPoint.rpm} RPM • Gear ${latestPoint.gear || "N"}` : `Gear ${latestPoint.gear || "N"} (No OBD)`;
@@ -1329,7 +1434,7 @@
     el("valAqi").textContent = latestPoint.aqi !== null ? `AQI ${latestPoint.aqi}` : "AQI --";
     el("valAudioDsp").textContent = (latestPoint.dsp || "ATMOS 30Hz").replace("ATMOS ", "");
 
-    const icon = makeCarIcon(latestPoint.hdg, isLive);
+    const icon = makeCarIcon(latestPoint.hdg, isLive, isOverspeed);
     if (!carMarker) {
       carMarker = L.marker([latestPoint.lat, latestPoint.lon], { icon }).addTo(map);
     } else {
@@ -1339,7 +1444,7 @@
     carMarker.bindPopup(
       `<b>Honda Brio i-VTEC</b><br>` +
       `Speed: <b>${spd} km/h</b> (Limit ${activeLim}) • Gear <b>${latestPoint.gear || "N"}</b><br>` +
-      `Engine: <b>${engOn ? "ON" : "OFF"}</b> • Source: ${fusionLabel}<br>` +
+      `Engine: <b>${engState.label}</b> • Source: ${fusionLabel}<br>` +
       `${dt.toLocaleString()}`
     );
 
