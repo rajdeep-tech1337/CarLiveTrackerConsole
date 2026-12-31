@@ -655,6 +655,70 @@
       margin-top: 4px;
     }
     .hint { font-size: 11px; color: var(--muted); line-height: 1.45; }
+
+    /* DETAILED TRIP REPORT MODAL & OVERSPEED LIST */
+    .report-modal {
+      width: 100%;
+      max-width: 560px;
+      max-height: 88dvh;
+      overflow-y: auto;
+      background: #0D1623;
+      border: 1px solid #2B3F56;
+      border-radius: 14px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.78);
+    }
+    .report-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      border-bottom: 1px solid #1E2E42;
+      padding-bottom: 10px;
+    }
+    .report-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 7px;
+    }
+    @media (max-width: 420px) {
+      .report-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    .os-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 240px;
+      overflow-y: auto;
+    }
+    .os-row {
+      background: rgba(45, 12, 16, 0.55);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      border-left: 3px solid var(--red);
+      border-radius: 9px;
+      padding: 8px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .os-main { font-size: 11.5px; font-weight: 800; color: #FCA5A5; }
+    .os-sub { font-size: 10px; color: var(--muted); margin-top: 2px; }
+    .btn-locate {
+      background: rgba(239, 68, 68, 0.2);
+      border: 1px solid rgba(239, 68, 68, 0.65);
+      color: #FECACA;
+      border-radius: 7px;
+      padding: 5px 9px;
+      font-size: 10px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
   </style>
 </head>
 <body>
@@ -807,7 +871,8 @@
             <select id="dayFilter">
               <option value="ALL">All Last 5 Days</option>
             </select>
-            <button class="btn primary" id="btnRefresh">Refresh</button>
+            <button class="btn primary" id="btnReport">Report</button>
+            <button class="btn" id="btnRefresh">Refresh</button>
             <button class="btn green" id="btnGpx">GPX</button>
           </div>
         </section>
@@ -865,6 +930,67 @@
       <button class="btn" id="btnLoadDemo">Demo</button>
       <button class="btn" id="btnCloseModal">Cancel</button>
       <button class="btn primary" id="btnSaveSettings">Save &amp; Connect</button>
+    </div>
+  </div>
+</div>
+
+<!-- DETAILED TRIP REPORT MODAL -->
+<div class="modal-backdrop" id="reportModal">
+  <div class="report-modal">
+    <div class="report-header">
+      <div>
+        <h2 style="font-size:15px;letter-spacing:0.04em">Detailed Trip Report</h2>
+        <div class="hint" id="repSubtitle">Live stats &amp; speed limit violations</div>
+      </div>
+      <button class="icon-btn" id="btnCloseReport" title="Close">✕</button>
+    </div>
+
+    <div class="report-grid">
+      <div class="card">
+        <div class="card-k">Actual Run</div>
+        <div class="card-v cyan" id="repDist">-- km</div>
+        <div class="card-s" id="repSpan">--</div>
+      </div>
+      <div class="card">
+        <div class="card-k">Drive / Idle</div>
+        <div class="card-v green" id="repDriveTime">-- min</div>
+        <div class="card-s" id="repIdleTime">Idle -- min</div>
+      </div>
+      <div class="card">
+        <div class="card-k">Max / Avg Spd</div>
+        <div class="card-v amber" id="repMaxSpd">-- km/h</div>
+        <div class="card-s" id="repAvgSpd">Avg -- km/h</div>
+      </div>
+      <div class="card" id="repOsCard">
+        <div class="card-k">Limit Exceeded</div>
+        <div class="card-v red" id="repOsCount">0 times</div>
+        <div class="card-s" id="repOsPeak">Peak +0 km/h</div>
+      </div>
+      <div class="card">
+        <div class="card-k">OBD Max RPM</div>
+        <div class="card-v" id="repMaxRpm">No OBD</div>
+        <div class="card-s" id="repMaxCool">Coolant --</div>
+      </div>
+      <div class="card">
+        <div class="card-k">Avg Mileage</div>
+        <div class="card-v green" id="repAvgKmpl">No OBD</div>
+        <div class="card-s" id="repPtsCount">0 clean pts</div>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-title" style="margin-bottom:6px">
+        <span>Speed Limit Exceeded Spots (Tap Locate)</span>
+        <span id="repOsDur" style="color:#F87171;font-weight:700">0s over limit</span>
+      </div>
+      <div class="os-list" id="repOsList">
+        <div class="empty-state">No speed limit violations recorded for this period.</div>
+      </div>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn green" id="btnExportCsv">Export CSV</button>
+      <button class="btn primary" id="btnCloseReport2">Done</button>
     </div>
   </div>
 </div>
@@ -1218,10 +1344,77 @@
     };
   }
 
+  // 33 West Bengal Speed Limit Zones (mirrored from WbSpeedLimitManager.java for retroactive v26 support)
+  const WB_ZONE_RADIUS_M = 450;
+  const WB_SPEED_ZONES = [
+    { name: "SH13 Swetpur More", lat: 22.8430, lon: 88.2950, lim: 40 },
+    { name: "SH13 Bighati More", lat: 22.7960, lon: 88.3080, lim: 40 },
+    { name: "SH13 Dirghangi More", lat: 22.7850, lon: 88.3020, lim: 40 },
+    { name: "SH13 Pearapur More", lat: 22.7710, lon: 88.2980, lim: 40 },
+    { name: "SH13 Bangihati More", lat: 22.7580, lon: 88.2960, lim: 40 },
+    { name: "SH13 Bhadua More", lat: 22.7420, lon: 88.2960, lim: 40 },
+    { name: "SH13 Delhi Rd Chowmatha", lat: 22.7250, lon: 88.2970, lim: 40 },
+    { name: "SH13 Chakundi School", lat: 22.7100, lon: 88.2980, lim: 40 },
+    { name: "SH13 Par Dankuni", lat: 22.6950, lon: 88.2990, lim: 40 },
+    { name: "NH19 Bengal Beverage Approach", lat: 22.6920, lon: 88.2940, lim: 80 },
+    { name: "NH19 Dankuni Toll Plaza", lat: 22.6815, lon: 88.2995, lim: 40 },
+    { name: "NH19 Nich Dankuni", lat: 22.6770, lon: 88.3020, lim: 40 },
+    { name: "NH19 Dankuni Housing More", lat: 22.6710, lon: 88.3045, lim: 40 },
+    { name: "NH19 FCI Signal Crossing", lat: 22.6650, lon: 88.3065, lim: 30 },
+    { name: "NH19 Maitypara Bus Stop", lat: 22.6580, lon: 88.3080, lim: 40 },
+    { name: "NH19 Maitypara ROB", lat: 22.6540, lon: 88.3090, lim: 40 },
+    { name: "NH19 Serampore Crossing", lat: 22.7485, lon: 88.3160, lim: 60 },
+    { name: "NH19 Chandannagar Cut", lat: 22.8670, lon: 88.3320, lim: 60 },
+    { name: "NH19 Singur Stretch", lat: 22.8255, lon: 88.2320, lim: 80 },
+    { name: "NH19 Burdwan Bypass", lat: 23.2550, lon: 87.8550, lim: 80 },
+    { name: "GT Road Baidyabati", lat: 22.7912, lon: 88.3270, lim: 40 },
+    { name: "GT Road Champdani", lat: 22.8050, lon: 88.3480, lim: 40 },
+    { name: "Kona Expressway", lat: 22.5875, lon: 88.2940, lim: 60 },
+    { name: "Vidyasagar Setu", lat: 22.5570, lon: 88.3280, lim: 60 },
+    { name: "AJC Bose Flyover", lat: 22.5415, lon: 88.3520, lim: 50 },
+    { name: "Maa Flyover", lat: 22.5440, lon: 88.3820, lim: 60 },
+    { name: "EM Bypass Science City", lat: 22.5390, lon: 88.3965, lim: 60 },
+    { name: "New Town Biswa Bangla", lat: 22.5795, lon: 88.4600, lim: 60 },
+    { name: "Kalyani Expressway", lat: 22.7650, lon: 88.4050, lim: 60 },
+    { name: "Nivedita Setu", lat: 22.6585, lon: 88.3445, lim: 60 },
+    { name: "Belghoria Expressway", lat: 22.6510, lon: 88.3950, lim: 60 },
+    { name: "Airport Jessore Rd", lat: 22.6425, lon: 88.4310, lim: 50 },
+    { name: "SH6 Hooghly Checkpost", lat: 22.9080, lon: 88.3890, lim: 50 },
+  ];
+
+  /**
+   * Resolves the active speed limit & zone name for any GPS point.
+   * Uses car-reported lim/zone if present (v29+ APK), otherwise retroactively matches
+   * against the 33 West Bengal speed zones (450m radius) for v26 APK data.
+   */
+  function resolveSpeedZone(pt) {
+    if (!pt) return { lim: customMaxSpd, zone: "" };
+    if (pt.lim && pt.lim > 0) {
+      return { lim: Math.min(Number(pt.lim), customMaxSpd), zone: pt.zone || "" };
+    }
+    if (pt.lat >= 21.5 && pt.lat <= 27.3 && pt.lon >= 85.8 && pt.lon <= 89.9) {
+      let best = null;
+      let bestDist = WB_ZONE_RADIUS_M + 1;
+      for (let i = 0; i < WB_SPEED_ZONES.length; i++) {
+        const z = WB_SPEED_ZONES[i];
+        const d = haversineM(pt.lat, pt.lon, z.lat, z.lon);
+        if (d <= WB_ZONE_RADIUS_M && d < bestDist) {
+          bestDist = d;
+          best = z;
+        }
+      }
+      if (best) {
+        return { lim: Math.min(best.lim, customMaxSpd), zone: best.name };
+      }
+    }
+    return { lim: customMaxSpd, zone: pt.zone || "" };
+  }
+
   function evaluateLiveAlerts(pt) {
     if (!pt) return;
     const isFresh = demoMode || (Date.now() - pt.t < 90_000);
-    const activeLim = (pt.lim && pt.lim > 0) ? Math.min(pt.lim, customMaxSpd) : customMaxSpd;
+    const zInfo = resolveSpeedZone(pt);
+    const activeLim = zInfo.lim;
     const spd = Math.round(Number(pt.spd) || 0);
     const comp = compensateLiveState(pt, allPoints);
     const engNow = comp.engOn;
@@ -1243,7 +1436,7 @@
         const now = Date.now();
         if (now - lastOverspeedNotifyMs > 45_000) {
           lastOverspeedNotifyMs = now;
-          const zoneTxt = pt.zone ? ` • ${pt.zone}` : "";
+          const zoneTxt = zInfo.zone ? ` • ${zInfo.zone}` : "";
           pushAlert("overspeed", `⚠️ Speed Limit Exceeded (${spd} km/h)`,
             `Limit ${activeLim} km/h${zoneTxt} • Gear ${pt.gear || "N"}`, pt.t);
         }
@@ -1258,6 +1451,8 @@
   let latestPoint = null;
   let carMarker = null;
   let routeLine = null;
+  let overspeedLayer = L.layerGroup().addTo(map);
+  let lastTripReport = null;
   let firstFit = true;
 
   let viewMode = localStorage.getItem("brio_view_mode") || "CURRENT";
@@ -1429,6 +1624,220 @@
     if (days.includes(prev)) sel.value = prev;
   }
 
+  function formatDuration(sec) {
+    const s = Math.max(0, Math.round(sec));
+    if (s < 60) return `${s}s`;
+    const m = Math.floor(s / 60);
+    if (m < 60) return `${m}m ${s % 60}s`;
+    return `${Math.floor(m / 60)}h ${m % 60}m`;
+  }
+
+  /**
+   * Builds a live Detailed Trip Report from the selected day's raw + cleaned points,
+   * including driving vs idle time, max/avg speed, OBD peaks, and every overspeed event/spot.
+   */
+  function buildTripReport(rawPts, cleanedRes) {
+    const pts = cleanedRes.points || [];
+    const overspeedEvents = [];
+    let driveSec = 0, idleSec = 0;
+    let maxSpd = 0, moveSpdSum = 0, moveSpdCount = 0;
+    let maxRpm = null, maxCool = null, kmplSum = 0, kmplCount = 0;
+    let osTotalSec = 0, peakExcess = 0;
+
+    // Walk rawPts for accurate time intervals & overspeed detection
+    let activeOs = null;
+    for (let i = 0; i < rawPts.length; i++) {
+      const p = rawPts[i];
+      const spd = Math.round(Number(p.spd) || 0);
+      const zInfo = resolveSpeedZone(p);
+      const lim = zInfo.lim;
+      const pZone = zInfo.zone;
+      const dtSec = (i > 0) ? Math.max(0, (p.t - rawPts[i - 1].t) / 1000) : 0;
+
+      // Ignore huge parked gaps > 5 min between separate trips
+      if (dtSec > 0 && dtSec <= 300) {
+        if (spd >= 4) driveSec += dtSec;
+        else idleSec += dtSec;
+      }
+
+      if (spd > maxSpd) maxSpd = spd;
+      if (spd >= 4) { moveSpdSum += spd; moveSpdCount++; }
+
+      if (p.rpm !== null && p.rpm !== undefined && p.rpm >= 0) {
+        maxRpm = (maxRpm === null) ? p.rpm : Math.max(maxRpm, p.rpm);
+      }
+      if (p.cool !== null && p.cool !== undefined && p.cool > -40) {
+        maxCool = (maxCool === null) ? p.cool : Math.max(maxCool, p.cool);
+      }
+      if (p.kmpl && p.kmpl > 0 && p.kmpl < 45) {
+        kmplSum += Number(p.kmpl);
+        kmplCount++;
+      }
+
+      // Overspeed grouping: merge consecutive overspeed points within 60s into one incident
+      const isOver = spd > lim;
+      if (isOver) {
+        const excess = spd - lim;
+        if (excess > peakExcess) peakExcess = excess;
+        if (activeOs && (p.t - activeOs.endT) <= 60_000) {
+          activeOs.endT = p.t;
+          activeOs.durSec += Math.min(60, dtSec || 10);
+          if (spd > activeOs.peakSpd) {
+            activeOs.peakSpd = spd;
+            activeOs.lim = lim;
+            activeOs.excess = excess;
+            activeOs.lat = p.lat;
+            activeOs.lon = p.lon;
+            activeOs.gear = p.gear || activeOs.gear;
+            activeOs.zone = pZone || activeOs.zone;
+          }
+        } else {
+          if (activeOs) {
+            osTotalSec += activeOs.durSec;
+            overspeedEvents.push(activeOs);
+          }
+          activeOs = {
+            startT: p.t,
+            endT: p.t,
+            durSec: Math.max(5, Math.min(30, dtSec || 10)),
+            peakSpd: spd,
+            lim: lim,
+            excess: excess,
+            lat: p.lat,
+            lon: p.lon,
+            gear: p.gear || "N",
+            zone: pZone || "Normal Corridor"
+          };
+        }
+      } else if (activeOs) {
+        osTotalSec += activeOs.durSec;
+        overspeedEvents.push(activeOs);
+        activeOs = null;
+      }
+    }
+    if (activeOs) {
+      osTotalSec += activeOs.durSec;
+      overspeedEvents.push(activeOs);
+    }
+
+    const startT = rawPts.length ? rawPts[0].t : null;
+    const endT = rawPts.length ? rawPts[rawPts.length - 1].t : null;
+
+    return {
+      day: el("dayFilter").value,
+      distKm: cleanedRes.distKm || 0,
+      driveSec,
+      idleSec,
+      maxSpd,
+      avgSpd: moveSpdCount ? Math.round(moveSpdSum / moveSpdCount) : 0,
+      maxRpm,
+      maxCool,
+      avgKmpl: kmplCount ? (kmplSum / kmplCount) : null,
+      cleanCount: pts.length,
+      startT,
+      endT,
+      overspeedEvents,
+      osTotalSec,
+      peakExcess
+    };
+  }
+
+  function renderReportModal() {
+    if (!lastTripReport) return;
+    const r = lastTripReport;
+    const dayLbl = r.day === "ALL" ? "All Last 5 Days" : r.day;
+    el("repSubtitle").textContent = `${dayLbl} • Limit threshold: ${customMaxSpd} km/h (or active zone)`;
+    el("repDist").textContent = `${r.distKm.toFixed(1)} km`;
+    if (r.startT && r.endT) {
+      const s = new Date(r.startT).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      const e = new Date(r.endT).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      el("repSpan").textContent = `${s} → ${e}`;
+    } else {
+      el("repSpan").textContent = "No fixes";
+    }
+    el("repDriveTime").textContent = formatDuration(r.driveSec);
+    el("repIdleTime").textContent = `Idle ${formatDuration(r.idleSec)}`;
+    el("repMaxSpd").textContent = `${r.maxSpd} km/h`;
+    el("repAvgSpd").textContent = `Avg ${r.avgSpd} km/h`;
+    el("repOsCount").textContent = `${r.overspeedEvents.length} time${r.overspeedEvents.length === 1 ? "" : "s"}`;
+    el("repOsPeak").textContent = `Peak +${r.peakExcess} km/h`;
+    el("repOsCard").classList.toggle("warn", r.overspeedEvents.length > 0);
+    el("repOsDur").textContent = `${formatDuration(r.osTotalSec)} over limit`;
+
+    el("repMaxRpm").textContent = r.maxRpm !== null ? `${r.maxRpm} RPM` : "No OBD";
+    el("repMaxCool").textContent = r.maxCool !== null ? `Max ${r.maxCool}°C` : "Coolant --";
+    el("repAvgKmpl").textContent = r.avgKmpl !== null ? `${r.avgKmpl.toFixed(1)} km/L` : "No OBD";
+    el("repPtsCount").textContent = `${r.cleanCount} clean pts`;
+
+    const list = el("repOsList");
+    if (!r.overspeedEvents.length) {
+      list.innerHTML = '<div class="empty-state">No speed limit violations recorded for this period.</div>';
+    } else {
+      list.innerHTML = r.overspeedEvents.slice().reverse().map((ev, idx) => {
+        const tm = new Date(ev.startT).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+        return `<div class="os-row">
+          <div>
+            <div class="os-main">${ev.peakSpd} km/h in ${ev.lim} km/h zone (+${ev.excess})</div>
+            <div class="os-sub">${tm} • ${ev.zone} • Gear ${ev.gear} • ~${formatDuration(ev.durSec)}</div>
+          </div>
+          <button class="btn-locate" data-lat="${ev.lat}" data-lon="${ev.lon}" data-spd="${ev.peakSpd}" data-lim="${ev.lim}" data-zone="${ev.zone}">Locate</button>
+        </div>`;
+      }).join("");
+
+      list.querySelectorAll(".btn-locate").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const lat = parseFloat(btn.dataset.lat);
+          const lon = parseFloat(btn.dataset.lon);
+          el("reportModal").classList.remove("open");
+          viewMode = "ROUTE";
+          localStorage.setItem("brio_view_mode", viewMode);
+          followCar = false;
+          btnFollow.textContent = "Follow: OFF";
+          btnFollow.classList.remove("active");
+          render();
+          map.setView([lat, lon], 16, { animate: true });
+          L.popup()
+            .setLatLng([lat, lon])
+            .setContent(`<b>⚠️ Limit Exceeded</b><br>${btn.dataset.spd} km/h (Limit ${btn.dataset.lim})<br>${btn.dataset.zone}`)
+            .openOn(map);
+        });
+      });
+    }
+  }
+
+  function exportReportCsv() {
+    if (!lastTripReport) return alert("No trip data to export yet.");
+    const r = lastTripReport;
+    const rows = [
+      ["Honda Brio i-VTEC Trip Report", r.day],
+      ["Actual Run (km)", r.distKm.toFixed(2)],
+      ["Drive Time", formatDuration(r.driveSec)],
+      ["Idle Time", formatDuration(r.idleSec)],
+      ["Max Speed (km/h)", r.maxSpd],
+      ["Avg Moving Speed (km/h)", r.avgSpd],
+      ["Overspeed Count", r.overspeedEvents.length],
+      ["Peak Excess (km/h)", r.peakExcess],
+      ["Max OBD RPM", r.maxRpm !== null ? r.maxRpm : "N/A"],
+      ["Max Coolant (C)", r.maxCool !== null ? r.maxCool : "N/A"],
+      ["Avg Mileage (km/L)", r.avgKmpl !== null ? r.avgKmpl.toFixed(1) : "N/A"],
+      [],
+      ["Overspeed Time", "Peak Speed", "Limit", "Excess (+km/h)", "Duration (s)", "Gear", "Zone", "Lat", "Lon"]
+    ];
+    r.overspeedEvents.forEach(ev => {
+      rows.push([
+        new Date(ev.startT).toISOString(),
+        ev.peakSpd, ev.lim, ev.excess, Math.round(ev.durSec),
+        ev.gear, ev.zone, ev.lat.toFixed(5), ev.lon.toFixed(5)
+      ]);
+    });
+    const csv = rows.map(row => row.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `brio_trip_report_${r.day}.csv`;
+    a.click();
+  }
+
   function render() {
     syncViewModeUi();
     const selectedDay = el("dayFilter").value;
@@ -1437,8 +1846,28 @@
     const pts = cleanedRes.points;
 
     if (routeLine) { map.removeLayer(routeLine); routeLine = null; }
+    overspeedLayer.clearLayers();
+    lastTripReport = buildTripReport(rawPts, cleanedRes);
+    if (el("reportModal").classList.contains("open")) {
+      renderReportModal();
+    }
 
     if (viewMode === "ROUTE" && pts.length > 1) {
+      // Plot clickable red markers wherever the speed limit was exceeded
+      lastTripReport.overspeedEvents.forEach(ev => {
+        L.circleMarker([ev.lat, ev.lon], {
+          radius: 7,
+          color: "#FFFFFF",
+          weight: 2,
+          fillColor: "#EF4444",
+          fillOpacity: 0.95
+        }).bindPopup(
+          `<b>⚠️ Speed Limit Exceeded</b><br>` +
+          `<b>${ev.peakSpd} km/h</b> in ${ev.lim} km/h zone (+${ev.excess})<br>` +
+          `${ev.zone} • Gear ${ev.gear}<br>` +
+          `${new Date(ev.startT).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`
+        ).addTo(overspeedLayer);
+      });
       const snapKey = `${selectedDay}_${pts.length}_${pts[pts.length - 1].t}`;
       const drawCoords = (snapRoadEnabled && lastSnapKey === snapKey && snappedLatLngs)
         ? snappedLatLngs
@@ -1474,9 +1903,8 @@
     const comp = compensateLiveState(latestPoint, allPoints);
     const isLive = comp.isLive;
     const spd = comp.spd;
-    const activeLim = (latestPoint.lim && latestPoint.lim > 0)
-      ? Math.min(latestPoint.lim, customMaxSpd)
-      : customMaxSpd;
+    const zLatest = resolveSpeedZone(latestPoint);
+    const activeLim = zLatest.lim;
     const isOverspeed = isLive && (spd > activeLim);
     const isObdFused = (latestPoint.src && latestPoint.src.includes("OBD")) || (latestPoint.rpm !== null && latestPoint.rpm >= 0);
 
@@ -1511,7 +1939,7 @@
     el("cardSpeedLimit").classList.toggle("warn", isOverspeed);
     el("valZone").textContent = isOverspeed
       ? `EXCEEDED by +${spd - activeLim} km/h`
-      : (comp.spdNote || latestPoint.zone || "Normal Corridor");
+      : (comp.spdNote || zLatest.zone || "Normal Corridor");
 
     const engState = { on: comp.engOn, label: comp.engLabel };
     const engOn = comp.engOn;
@@ -1671,6 +2099,13 @@
     render();
     if (routeLine) map.fitBounds(routeLine.getBounds(), { padding: [30, 30] });
   });
+  el("btnReport").addEventListener("click", () => {
+    renderReportModal();
+    el("reportModal").classList.add("open");
+  });
+  el("btnCloseReport").addEventListener("click", () => el("reportModal").classList.remove("open"));
+  el("btnCloseReport2").addEventListener("click", () => el("reportModal").classList.remove("open"));
+  el("btnExportCsv").addEventListener("click", exportReportCsv);
   el("btnRefresh").addEventListener("click", () => demoMode ? loadDemoData() : fetchLive());
   el("btnGpx").addEventListener("click", exportGpx);
   el("btnGmaps").addEventListener("click", () => {
