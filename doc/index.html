@@ -301,6 +301,11 @@
     }
     .limit-sign-val { font-size: 15px; font-weight: 900; line-height: 1; }
     .limit-sign-lbl { font-size: 7px; font-weight: 800; letter-spacing: 0.04em; color: #475569; }
+    .limit-badge { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 999px; font-size: 9px; font-weight: 800; letter-spacing: 0.04em; vertical-align: middle; border: 1px solid rgba(148,163,184,0.35); background: rgba(15,23,42,0.85); color: #CBD5E1; }
+    .limit-badge.zone { border-color: rgba(250,204,21,0.55); background: rgba(113,63,18,0.45); color: #FDE047; }
+    .limit-badge.osm-live { border-color: rgba(56,189,248,0.6); background: rgba(12,74,110,0.45); color: #7DD3FC; }
+    .limit-badge.osm-est { border-color: rgba(52,211,153,0.5); background: rgba(6,78,59,0.45); color: #6EE7B7; }
+    .limit-badge.global { border-color: rgba(148,163,184,0.35); background: rgba(30,41,59,0.65); color: #CBD5E1; }
 
     /* FUSION SOURCE CHIP ON MAP BOTTOM-LEFT */
     .fusion-chip {
@@ -793,7 +798,7 @@
         </div>
         <div class="limit-sign" id="limitSign" title="Active Speed Limit">
           <div class="limit-sign-val" id="hudLimit">80</div>
-          <div class="limit-sign-lbl">LIMIT</div>
+          <div class="limit-sign-lbl" id="hudLimitSrc">LIMIT</div>
         </div>
       </div>
 
@@ -838,7 +843,7 @@
           </div>
           <div class="grid">
             <div class="card" id="cardSpeedLimit">
-              <div class="card-k">Speed / Limit</div>
+              <div class="card-k">Speed / Limit <span class="limit-badge global" id="speedLimitBadge">GLOBAL</span></div>
               <div class="card-v cyan" id="valSpeedLim">-- / 80</div>
               <div class="card-s" id="valZone">Normal Corridor</div>
             </div>
@@ -1465,6 +1470,136 @@
     return { lim: customMaxSpd, zone: pt.zone || "" };
   }
 
+  // Live OSM Overpass speed-limit cache (used ONLY outside static WB_SPEED_ZONES)
+  const osmSpeedCache = {
+    lat: 0,
+    lon: 0,
+    fetchedAt: 0,
+    inFlight: false,
+    limitKmh: null,
+    roadName: "",
+    source: "GLOBAL"
+  };
+
+  function defaultLimitForOsmHighway(hwType) {
+    switch (String(hwType || "").toLowerCase()) {
+      case "motorway": return 100;
+      case "trunk": return 80;
+      case "primary": return 60;
+      case "secondary": return 50;
+      case "tertiary": return 40;
+      case "residential":
+      case "unclassified":
+      case "living_street": return 30;
+      default: return null;
+    }
+  }
+
+  function parseOsmMaxspeedKmh(raw) {
+    if (!raw) return null;
+    const s = String(raw).trim().toLowerCase();
+    const num = parseFloat(s);
+    if (!Number.isFinite(num) || num <= 0) return null;
+    if (s.includes("mph")) return Math.round(num * 1.60934);
+    return Math.round(num);
+  }
+
+  function setSpeedLimitBadgeUi(source, zoneName) {
+    const badge = el("speedLimitBadge");
+    const hudSrc = el("hudLimitSrc");
+    const sign = el("limitSign");
+    let cls = "limit-badge global";
+    let label = "GLOBAL";
+    let hudLbl = "LIMIT";
+    if (source === "ZONE") {
+      cls = "limit-badge zone";
+      label = "ZONE";
+      hudLbl = "ZONE";
+    } else if (source === "OSM LIVE") {
+      cls = "limit-badge osm-live";
+      label = "OSM LIVE";
+      hudLbl = "OSM";
+    } else if (source === "OSM EST") {
+      cls = "limit-badge osm-est";
+      label = "OSM EST";
+      hudLbl = "EST";
+    }
+    if (badge) {
+      badge.className = cls;
+      badge.textContent = label;
+    }
+    if (hudSrc) hudSrc.textContent = hudLbl;
+    if (sign) {
+      sign.title = zoneName ? `${label}: ${zoneName}` : `Active Speed Limit (${label})`;
+    }
+  }
+
+  async function refreshOsmSpeedLimitIfNeeded(pt) {
+    if (!pt || !Number.isFinite(pt.lat) || !Number.isFinite(pt.lon)) return;
+    if (pt.lim && pt.lim > 0) return;
+    if (pt.lat >= 21.5 && pt.lat <= 27.3 && pt.lon >= 85.8 && pt.lon <= 89.9) {
+      for (let i = 0; i < WB_SPEED_ZONES.length; i++) {
+        const z = WB_SPEED_ZONES[i];
+        if (haversineM(pt.lat, pt.lon, z.lat, z.lon) <= WB_ZONE_RADIUS_M) return;
+      }
+    }
+
+    const now = Date.now();
+    const movedM = osmSpeedCache.fetchedAt === 0
+      ? Infinity
+      : haversineM(osmSpeedCache.lat, osmSpeedCache.lon, pt.lat, pt.lon);
+    if (osmSpeedCache.inFlight) return;
+    if (movedM < 150 && (now - osmSpeedCache.fetchedAt) < 15000) return;
+
+    osmSpeedCache.inFlight = true;
+    osmSpeedCache.lat = pt.lat;
+    osmSpeedCache.lon = pt.lon;
+    osmSpeedCache.fetchedAt = now;
+
+    const overpassQuery = `[out:json][timeout:6];way(around:35,${pt.lat.toFixed(5)},${pt.lon.toFixed(5)})[highway][highway!~"^(footway|path|cycleway|steps|service)$"];out tags 5;`;
+    const url = `https://overpass-api.de/api/interpreter?data=${encodeURIComponent(overpassQuery)}`;
+
+    try {
+      const resp = await fetch(url);
+      if (!resp.ok) return;
+      const json = await resp.json();
+      const ways = (json && Array.isArray(json.elements)) ? json.elements : [];
+      const chosen = ways.find(w => w.tags && w.tags.maxspeed) || ways[0];
+      if (chosen && chosen.tags) {
+        const parsed = parseOsmMaxspeedKmh(chosen.tags.maxspeed);
+        const est = defaultLimitForOsmHighway(chosen.tags.highway);
+        const resolved = parsed !== null ? parsed : est;
+        if (resolved !== null) {
+          osmSpeedCache.limitKmh = Math.min(resolved, customMaxSpd);
+          osmSpeedCache.roadName = chosen.tags.name || chosen.tags.ref || chosen.tags.highway || "OSM Road";
+          osmSpeedCache.source = parsed !== null ? "OSM LIVE" : "OSM EST";
+        }
+      }
+    } catch (_) {
+    } finally {
+      osmSpeedCache.inFlight = false;
+    }
+  }
+
+  function resolveSpeedLimitWithOsm(pt) {
+    const zInfo = resolveSpeedZone(pt);
+    if ((pt && pt.lim && pt.lim > 0) || zInfo.zone) {
+      return { lim: zInfo.lim, zone: zInfo.zone, source: "ZONE" };
+    }
+    refreshOsmSpeedLimitIfNeeded(pt);
+    if (pt && osmSpeedCache.fetchedAt > 0 && osmSpeedCache.limitKmh !== null) {
+      const d = haversineM(pt.lat, pt.lon, osmSpeedCache.lat, osmSpeedCache.lon);
+      if (d <= 600) {
+        return {
+          lim: Math.min(osmSpeedCache.limitKmh, customMaxSpd),
+          zone: osmSpeedCache.roadName || osmSpeedCache.source,
+          source: osmSpeedCache.source
+        };
+      }
+    }
+    return { lim: zInfo.lim, zone: zInfo.zone || "", source: "GLOBAL" };
+  }
+
   /**
    * Classifies a GPS point's speed violation severity:
    * - "GLOBAL": exceeded global Max Speed Alert (Red track)
@@ -2061,9 +2196,10 @@
     const comp = compensateLiveState(latestPoint, allPoints);
     const isLive = comp.isLive;
     const spd = comp.spd;
-    const zLatest = resolveSpeedZone(latestPoint);
+    const zLatest = resolveSpeedLimitWithOsm(latestPoint);
     const activeLim = zLatest.lim;
     const isOverspeed = isLive && (spd > activeLim);
+    setSpeedLimitBadgeUi(zLatest.source, zLatest.zone);
     const isObdFused = (latestPoint.src && latestPoint.src.includes("OBD")) || (latestPoint.rpm !== null && latestPoint.rpm >= 0);
 
     el("statusDot").className = "dot " + (isOverspeed ? "alert" : (demoMode ? "demo" : comp.dotClass));
@@ -2097,7 +2233,7 @@
     el("cardSpeedLimit").classList.toggle("warn", isOverspeed);
     el("valZone").textContent = isOverspeed
       ? `EXCEEDED by +${spd - activeLim} km/h`
-      : (comp.spdNote || zLatest.zone || "Normal Corridor");
+      : (comp.spdNote || (zLatest.source !== "GLOBAL" ? `${zLatest.source}: ${zLatest.zone}` : (zLatest.zone || "Normal Corridor")));
 
     const engState = { on: comp.engOn, label: comp.engLabel };
     const engOn = comp.engOn;
