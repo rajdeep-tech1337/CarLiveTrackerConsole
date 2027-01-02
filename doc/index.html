@@ -1899,7 +1899,22 @@
         map.getSource("brio-route").setData(routeGeoJson);
 
         const vioFeatures = buildViolationTrackSegments(pts).map(seg => {
-// ... existing code ... -->
+          const isGlobal = seg.kind === "GLOBAL";
+          const sTime = new Date(seg.startT).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+          const eTime = new Date(seg.endT).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+          return {
+            type: "Feature",
+            properties: {
+              color: isGlobal ? "#FF453A" : "#FFD60A",
+              title: isGlobal ? "Global Speed Limit Violated" : "Zone Speed Limit Violated",
+              peakSpd: seg.peakSpd,
+              lim: seg.lim,
+              zone: seg.zone,
+              span: `${sTime} – ${eTime}`
+            },
+            geometry: { type: "LineString", coordinates: seg.coords }
+          };
+        });
         map.getSource("brio-violations").setData({ type: "FeatureCollection", features: vioFeatures });
 
         // Only re-snap when day changes or >= 4 new points arrived (keeps existing green snapped line without flickering!)
