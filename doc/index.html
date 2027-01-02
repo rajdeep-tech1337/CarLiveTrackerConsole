@@ -294,6 +294,13 @@
     </div>
   </div>
 
+  <!-- ALWAYS-VISIBLE FLOATING VIOLATION COLOR LEGEND -->
+  <div id="floatingLegend" class="fixed top-[calc(74px+env(safe-area-inset-top,0px))] left-3 md:top-4 md:left-[404px] z-[900] material-glass rounded-full px-3 py-1.5 flex items-center gap-3 text-[10.5px] font-semibold text-zinc-200 pointer-events-none select-none">
+    <span class="inline-flex items-center gap-1.5"><i class="w-2.5 h-1.5 rounded-full bg-iosBlue inline-block"></i>Normal</span>
+    <span class="inline-flex items-center gap-1.5"><i class="w-2.5 h-1.5 rounded-full bg-iosYellow inline-block"></i>Zone</span>
+    <span class="inline-flex items-center gap-1.5"><i class="w-2.5 h-1.5 rounded-full bg-iosRed inline-block"></i>Global</span>
+  </div>
+
   <!-- APPLE MAPS STYLE UNIFIED VERTICAL MAP CONTROLS (TOP-RIGHT) -->
   <div class="fixed top-[calc(12px+env(safe-area-inset-top,0px))] right-3 md:top-4 md:right-4 z-[900] flex flex-col gap-2.5">
     <!-- Primary Map Control Capsule -->
@@ -558,16 +565,6 @@
           <button id="btnRefresh" class="h-9 rounded-xl bg-white/[0.07] hover:bg-white/[0.11] text-[11.5px] font-semibold text-white active:scale-95 transition">Sync</button>
           <button id="btnGpx" class="h-9 rounded-xl bg-white/[0.07] hover:bg-white/[0.11] text-[11.5px] font-semibold text-white active:scale-95 transition">GPX</button>
           <button id="btnGoogleMapsAlt" class="h-9 rounded-xl bg-white/[0.07] hover:bg-white/[0.11] text-[11.5px] font-semibold text-white active:scale-95 transition">Google Maps</button>
-        </div>
-
-        <!-- Compact Route Color Legend -->
-        <div class="rounded-xl bg-white/[0.03] border border-white/[0.05] px-3 py-2 flex items-center justify-between text-[10.5px] text-zinc-400">
-          <span>Route Colors</span>
-          <div class="flex items-center gap-3">
-            <span class="inline-flex items-center gap-1"><i class="w-2.5 h-1 rounded-full bg-iosBlue inline-block"></i>Normal</span>
-            <span class="inline-flex items-center gap-1"><i class="w-2.5 h-1 rounded-full bg-iosYellow inline-block"></i>Zone</span>
-            <span class="inline-flex items-center gap-1"><i class="w-2.5 h-1 rounded-full bg-iosRed inline-block"></i>Global</span>
-          </div>
         </div>
       </section>
     </div>
@@ -960,10 +957,10 @@
     try {
       map.resize();
       if (window.innerWidth >= 768) {
-        map.setPadding({ top: 30, bottom: 30, left: 396, right: 64 });
+        map.setPadding({ top: 56, bottom: 30, left: 396, right: 64 });
       } else {
         const sheetH = sheetEl ? Math.min(window.innerHeight * 0.6, sheetEl.getBoundingClientRect().height) : 220;
-        map.setPadding({ top: 76, bottom: sheetH, left: 10, right: 56 });
+        map.setPadding({ top: 106, bottom: sheetH, left: 10, right: 56 });
       }
     } catch (_) {}
   }
@@ -2155,7 +2152,7 @@
 
         if (fitRouteNow && pts.length > 1) {
           const bounds = pts.reduce((b, p) => b.extend([p.lon, p.lat]), new maplibregl.LngLatBounds([pts[0].lon, pts[0].lat], [pts[0].lon, pts[0].lat]));
-          map.fitBounds(bounds, { padding: { top: 80, bottom: 50, left: 30, right: 60 }, pitch: 0, bearing: 0, duration: 750 });
+          map.fitBounds(bounds, { padding: { top: 106, bottom: 50, left: 30, right: 60 }, pitch: 0, bearing: 0, duration: 750 });
         }
       } else {
         map.getSource("brio-route").setData({ type: "FeatureCollection", features: [] });
