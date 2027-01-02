@@ -1,1158 +1,658 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="theme-color" content="#070B12" />
-  <title>Honda Brio i-VTEC — Live Vehicle Telemetry</title>
+  <meta name="theme-color" content="#000000" />
+  <title>Honda Brio i-VTEC — Live Telemetry</title>
+
+  <!-- Typography: Inter (Fallback to SF Pro on Apple Devices) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Display"', '"SF Pro Text"', 'Inter', 'sans-serif']
+          },
+          colors: {
+            oled: '#000000',
+            carbon: '#111114',
+            elevated: '#1C1C1F',
+            iosBlue: '#0A84FF',
+            iosGreen: '#30D158',
+            iosRed: '#FF453A',
+            iosAmber: '#FFD60A'
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- MapLibre GL JS 4.7.1 (True WebGL 3D Vector Maps) -->
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+
+  <!-- Chart.js 4.4.4 (Trading-Grade Interactive Speed Graph) -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+
   <style>
     :root {
-      --bg: #070B12;
-      --surface: #0D131E;
-      --surface-2: #121A28;
-      --surface-glass: rgba(11, 17, 27, 0.84);
-      --border: rgba(148, 163, 184, 0.14);
-      --border-strong: rgba(148, 163, 184, 0.24);
-      --text: #F8FAFC;
-      --text-2: #CBD5E1;
-      --muted: #7C8FA6;
-      --accent: #38BDF8;
-      --accent-soft: rgba(56, 189, 248, 0.14);
-      --red: #EF4444;
-      --red-soft: rgba(239, 68, 68, 0.16);
-      --green: #10B981;
-      --green-bright: #34D399;
-      --green-soft: rgba(16, 185, 129, 0.15);
-      --amber: #F59E0B;
-      --yellow: #FACC15;
-      --radius-xl: 16px;
-      --radius-lg: 12px;
-      --radius-md: 10px;
-      --radius-sm: 8px;
-      --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", Roboto, sans-serif;
-      --font-num: "SF Pro Display", "Roboto Condensed", -apple-system, BlinkMacSystemFont, sans-serif;
+      --glass-bg: rgba(18, 18, 22, 0.78);
+      --glass-border: rgba(255, 255, 255, 0.09);
+      --hairline: rgba(255, 255, 255, 0.08);
     }
 
-    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body {
-      width: 100%; height: 100%;
-      background: var(--bg);
-      color: var(--text);
-      font-family: var(--font);
+      height: 100%;
+      width: 100%;
+      margin: 0;
+      padding: 0;
       overflow: hidden;
+      background: #000000;
+      color: #FFFFFF;
       -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
     }
 
-    body.night-red .app {
+    body.night-red #appRoot {
       filter: sepia(0.35) hue-rotate(-40deg) saturate(1.4) brightness(0.92);
     }
 
-    .app {
-      display: flex;
-      flex-direction: column;
-      height: 100dvh;
-      width: 100%;
-      background: var(--bg);
+    /* Apple / Tesla Frosted Glass Material */
+    .material-glass {
+      background: var(--glass-bg);
+      backdrop-filter: blur(28px) saturate(180%);
+      -webkit-backdrop-filter: blur(28px) saturate(180%);
+      border: 1px solid var(--glass-border);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55);
     }
 
-    /* =====================================================================
-       1. TOP HEADER BAR (Zero-overlap mobile + clean desktop telemetry)
-       ===================================================================== */
-    .topbar {
-      background: rgba(10, 15, 24, 0.96);
-      border-bottom: 1px solid var(--border);
-      padding: calc(8px + env(safe-area-inset-top, 0px)) calc(12px + env(safe-area-inset-right, 0px)) 8px calc(12px + env(safe-area-inset-left, 0px));
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      z-index: 1200;
-      flex-shrink: 0;
-    }
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 9px;
-      min-width: 0;
-      flex: 1;
-    }
-    .h-badge {
-      width: 30px; height: 26px;
-      border-radius: 7px;
-      background: rgba(239, 68, 68, 0.12);
-      border: 1.5px solid var(--red);
-      display: grid; place-items: center;
-      color: var(--red);
-      font-weight: 900;
-      font-size: 14px;
-      flex-shrink: 0;
-    }
-    .brand-copy { min-width: 0; }
-    .brand-title {
-      font-size: 12.5px;
-      font-weight: 800;
-      letter-spacing: 0.08em;
-      color: var(--text);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .brand-title span { color: var(--muted); font-weight: 600; margin-left: 3px; }
-    .brand-sub {
-      font-size: 10px;
-      color: var(--muted);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      margin-top: 1px;
+    .material-sheet {
+      background: rgba(14, 14, 17, 0.90);
+      backdrop-filter: blur(32px) saturate(190%);
+      -webkit-backdrop-filter: blur(32px) saturate(190%);
+      border: 1px solid var(--glass-border);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.72);
     }
 
-    .topbar-right {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex-shrink: 0;
-    }
-    .desktop-clock {
-      display: none;
-      font-family: var(--font-num);
-      font-size: 14px;
-      font-weight: 700;
-      color: var(--text-2);
-      padding-right: 6px;
-      border-right: 1px solid var(--border);
-      white-space: nowrap;
-    }
-    .status-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      height: 30px;
-      padding: 0 10px;
-      border-radius: 999px;
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      font-size: 10px;
-      font-weight: 800;
-      letter-spacing: 0.07em;
-      color: var(--text-2);
-    }
-    .status-pill.overspeed {
-      background: var(--red-soft);
-      border-color: rgba(239, 68, 68, 0.55);
-      color: #FCA5A5;
-    }
-    .dot {
-      width: 7px; height: 7px;
-      border-radius: 50%;
-      background: #64748B;
-      flex-shrink: 0;
-    }
-    .dot.live { background: var(--green-bright); box-shadow: 0 0 8px var(--green-bright); animation: pulse 1.8s infinite; }
-    .dot.demo { background: var(--amber); }
-    .dot.alert { background: var(--red); box-shadow: 0 0 10px var(--red); animation: pulse 0.8s infinite; }
-    @keyframes pulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.3); opacity: 0.6; } }
-
-    .icon-btn {
-      width: 30px; height: 30px;
-      border-radius: var(--radius-sm);
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      color: var(--text-2);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
-    }
-    .icon-btn:active { transform: scale(0.95); }
-    .icon-btn.active {
-      border-color: rgba(52, 211, 153, 0.5);
-      background: var(--green-soft);
-      color: var(--green-bright);
-    }
-    .icon-btn svg { width: 15px; height: 15px; stroke-width: 2; }
-
-    /* =====================================================================
-       2. LIVE ALERT TOAST
-       ===================================================================== */
-    .alert-toast {
-      position: fixed;
-      top: calc(env(safe-area-inset-top, 0px) + 54px);
-      left: 50%;
-      transform: translateX(-50%) translateY(-14px);
-      z-index: 2500;
-      width: min(92vw, 410px);
-      background: rgba(24, 11, 15, 0.96);
-      border: 1px solid rgba(239, 68, 68, 0.65);
-      border-radius: var(--radius-lg);
-      padding: 10px 12px;
-      backdrop-filter: blur(14px);
-      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      opacity: 0;
-      visibility: hidden;
-      pointer-events: none;
-      transition: opacity 0.2s ease, transform 0.22s ease, visibility 0.2s;
-    }
-    .alert-toast.info {
-      background: rgba(10, 26, 23, 0.96);
-      border-color: rgba(52, 211, 153, 0.55);
-    }
-    .alert-toast.show { opacity: 1; visibility: visible; pointer-events: auto; transform: translateX(-50%) translateY(0); }
-    .alert-toast-title { font-size: 12px; font-weight: 800; color: var(--text); }
-    .alert-toast-body { font-size: 11px; color: var(--text-2); margin-top: 2px; }
-    .alert-toast-close {
-      background: rgba(255,255,255,0.08); border: none; color: var(--text-2);
-      width: 24px; height: 24px; border-radius: 6px; cursor: pointer; font-weight: 700; flex-shrink: 0;
-    }
-
-    /* =====================================================================
-       3. WORKSPACE & MAPLIBRE 3D VECTOR MAP
-       ===================================================================== */
-    .workspace {
-      flex: 1;
-      min-height: 0;
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-    }
-    .map-wrap {
-      position: relative;
-      flex: 1;
-      min-height: 240px;
-      background: #080D16;
-      overflow: hidden;
-    }
-    #map { width: 100%; height: 100%; }
+    /* Subtle MapLibre UI Overrides */
     .maplibregl-ctrl-attrib {
       font-size: 9px !important;
-      background: rgba(7, 11, 18, 0.65) !important;
-      color: #64748B !important;
-      padding: 1px 5px !important;
+      background: rgba(0, 0, 0, 0.45) !important;
+      color: rgba(255, 255, 255, 0.4) !important;
+      padding: 1px 6px !important;
+      border-radius: 6px 0 0 0;
     }
-    .maplibregl-ctrl-attrib a { color: #94A3B8 !important; }
+    .maplibregl-ctrl-attrib a { color: rgba(255, 255, 255, 0.55) !important; }
     .maplibregl-popup-content {
-      background: #0F1724 !important;
-      color: #F8FAFC !important;
-      border: 1px solid rgba(148, 163, 184, 0.25) !important;
-      border-radius: 10px !important;
-      padding: 9px 11px !important;
-      font-size: 11.5px !important;
+      background: rgba(22, 22, 26, 0.95) !important;
+      backdrop-filter: blur(20px);
+      color: #FFFFFF !important;
+      border: 1px solid rgba(255, 255, 255, 0.12) !important;
+      border-radius: 14px !important;
+      padding: 10px 13px !important;
+      font-size: 12px !important;
       line-height: 1.45 !important;
-      box-shadow: 0 12px 28px rgba(0,0,0,0.65) !important;
+      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.75) !important;
     }
-    .maplibregl-popup-tip { border-top-color: #0F1724 !important; }
-    .maplibregl-popup-close-button { color: #94A3B8 !important; font-size: 15px !important; padding: 2px 6px !important; }
+    .maplibregl-popup-tip { border-top-color: rgba(22, 22, 26, 0.95) !important; }
+    .maplibregl-popup-close-button { color: #8E8E93 !important; font-size: 16px !important; padding: 3px 7px !important; }
 
-    /* SINGLE NON-OVERLAPPING TOP-LEFT SPEED & LIMIT HUD */
-    .map-hud {
-      position: absolute;
-      top: 10px;
-      left: 10px;
-      z-index: 10;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      max-width: calc(100% - 64px);
-      background: var(--surface-glass);
-      border: 1px solid var(--border-strong);
-      border-radius: var(--radius-xl);
-      padding: 8px 12px;
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48);
-    }
-    .map-hud.overspeed {
-      background: rgba(52, 12, 17, 0.90);
-      border-color: rgba(239, 68, 68, 0.72);
-    }
-    .hud-spd-block {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-start;
-      padding-right: 10px;
-      border-right: 1px solid var(--border);
-      min-width: 58px;
-    }
-    .hud-spd-val {
-      font-family: var(--font-num);
-      font-size: 28px;
-      font-weight: 900;
-      line-height: 0.95;
-      letter-spacing: -0.02em;
-      color: var(--text);
-    }
-    .hud-spd-meta {
-      display: flex;
-      align-items: center;
-      gap: 5px;
-      margin-top: 3px;
-    }
-    .hud-unit { font-size: 9px; font-weight: 700; color: var(--muted); letter-spacing: 0.05em; }
-    .hud-gear {
-      font-family: var(--font-num);
-      font-size: 11px;
-      font-weight: 900;
-      color: var(--red);
-      background: rgba(239, 68, 68, 0.14);
-      padding: 0 4px;
-      border-radius: 4px;
-    }
-
-    .hud-road-block {
-      display: flex;
-      flex-direction: column;
-      min-width: 0;
-      gap: 2px;
-    }
-    .hud-badges {
-      display: flex;
-      align-items: center;
-      gap: 5px;
-    }
-    .limit-badge {
-      display: inline-flex;
-      align-items: center;
-      padding: 1px 6px;
-      border-radius: 999px;
-      font-size: 8.5px;
-      font-weight: 800;
-      letter-spacing: 0.05em;
-      border: 1px solid rgba(148,163,184,0.3);
-      background: rgba(30,41,59,0.7);
-      color: #CBD5E1;
-      white-space: nowrap;
-    }
-    .limit-badge.zone { border-color: rgba(250,204,21,0.55); background: rgba(113,63,18,0.45); color: #FDE047; }
-    .limit-badge.osm-live { border-color: rgba(56,189,248,0.55); background: rgba(12,74,110,0.45); color: #7DD3FC; }
-    .limit-badge.osm-est { border-color: rgba(52,211,153,0.5); background: rgba(6,78,59,0.45); color: #6EE7B7; }
-
-    .hud-road-name {
-      font-size: 11.5px;
-      font-weight: 700;
-      color: var(--text);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      max-width: 175px;
-    }
-
-    .limit-sign {
-      width: 38px; height: 38px;
-      border-radius: 50%;
-      background: #F8FAFC;
-      border: 4px solid #DC2626;
-      color: #0F172A;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-    }
-    .limit-sign.exceeded { animation: pulse 0.75s infinite; box-shadow: 0 0 14px rgba(239, 68, 68, 0.85); }
-    .limit-sign-val { font-family: var(--font-num); font-size: 13.5px; font-weight: 900; line-height: 1; }
-    .limit-sign-lbl { font-size: 6px; font-weight: 900; color: #475569; letter-spacing: 0.04em; margin-top: 1px; }
-
-    /* CLEAN RIGHT-SIDE MAP ICON STACK (38px wide — NEVER overlaps top-left HUD!) */
-    .map-controls {
-      position: absolute;
-      top: 10px;
-      right: 10px;
-      z-index: 10;
-      display: flex;
-      flex-direction: column;
-      gap: 7px;
-    }
-    .map-btn {
-      width: 38px; height: 38px;
-      border-radius: 11px;
-      background: var(--surface-glass);
-      border: 1px solid var(--border-strong);
-      color: var(--text-2);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.42);
-      transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease, transform 0.1s ease;
-    }
-    .map-btn:active { transform: scale(0.94); }
-    .map-btn.active {
-      border-color: rgba(56, 189, 248, 0.65);
-      background: rgba(14, 48, 72, 0.90);
-      color: var(--accent);
-    }
-    .map-btn svg { width: 17px; height: 17px; stroke-width: 2; }
-    .map-btn-txt { font-size: 8px; font-weight: 800; letter-spacing: 0.03em; margin-top: 1px; }
-
-    /* BOTTOM-LEFT MINIMAL CHIPS ON MAP */
-    .map-bottom-left {
-      position: absolute;
-      left: 10px;
-      bottom: 12px;
-      z-index: 10;
-      display: flex;
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 6px;
-      pointer-events: none;
-    }
-    .route-legend {
-      background: var(--surface-glass);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 4px 9px;
-      font-size: 9.5px;
-      font-weight: 700;
-      color: var(--text-2);
-      backdrop-filter: blur(12px);
-      display: none;
-      align-items: center;
-      gap: 9px;
-    }
-    .route-legend.show { display: flex; }
-    .leg-item { display: inline-flex; align-items: center; gap: 4px; }
-    .leg-swatch { width: 10px; height: 3px; border-radius: 2px; display: inline-block; }
-
-    .source-chip {
-      background: var(--surface-glass);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 4px 9px;
-      font-size: 9.5px;
-      font-weight: 800;
-      letter-spacing: 0.06em;
-      color: var(--accent);
-      backdrop-filter: blur(12px);
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-    }
-    .source-chip.obd { border-color: rgba(52, 211, 153, 0.5); color: var(--green-bright); }
-    .source-chip svg { width: 12px; height: 12px; }
-
-    /* CLEAN AUTOMOTIVE NAVIGATION MARKER */
+    /* Tesla / Apple Maps Precision Vehicle Chevron */
     .nav-marker {
       position: relative;
-      width: 48px; height: 48px;
+      width: 56px;
+      height: 56px;
       display: grid;
       place-items: center;
       pointer-events: auto;
       cursor: pointer;
     }
-    .nav-marker-pulse {
+    .nav-halo {
       position: absolute;
-      width: 40px; height: 40px;
-      border-radius: 50%;
-      background: rgba(56, 189, 248, 0.18);
-      border: 1.5px solid rgba(56, 189, 248, 0.65);
-      animation: radar 2.2s infinite;
+      width: 48px;
+      height: 48px;
+      border-radius: 9999px;
+      background: radial-gradient(circle, rgba(10, 132, 255, 0.28) 0%, rgba(10, 132, 255, 0) 70%);
+      animation: haloPulse 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
     }
-    .nav-marker.overspeed .nav-marker-pulse {
-      background: rgba(239, 68, 68, 0.22);
-      border-color: rgba(239, 68, 68, 0.85);
+    .nav-marker.overspeed .nav-halo {
+      background: radial-gradient(circle, rgba(255, 69, 58, 0.38) 0%, rgba(255, 69, 58, 0) 70%);
+      animation-duration: 1s;
     }
-    .nav-marker.parked .nav-marker-pulse { display: none; }
+    .nav-marker.parked .nav-halo { display: none; }
+
     .nav-puck {
-      width: 30px; height: 30px;
-      border-radius: 50%;
-      background: linear-gradient(180deg, #1E293B 0%, #0B111B 100%);
-      border: 2px solid #F8FAFC;
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65), 0 0 12px rgba(56, 189, 248, 0.45);
+      position: relative;
+      width: 34px;
+      height: 34px;
+      border-radius: 9999px;
+      background: #1C1C1F;
+      border: 2.5px solid #FFFFFF;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(0, 0, 0, 0.35);
       display: grid;
       place-items: center;
-      transition: transform 0.35s ease-out;
     }
-    .nav-marker.overspeed .nav-puck { border-color: #FCA5A5; box-shadow: 0 0 16px rgba(239, 68, 68, 0.85); }
-    .nav-puck svg { width: 16px; height: 16px; fill: #38BDF8; }
-    .nav-marker.overspeed .nav-puck svg { fill: #EF4444; }
-    @keyframes radar { 0% { transform: scale(0.75); opacity: 0.9; } 100% { transform: scale(1.7); opacity: 0; } }
-
-    /* =====================================================================
-       4. BOTTOM SHEET (PHONE) / RIGHT SIDEBAR (DESKTOP)
-       ===================================================================== */
-    .panel {
-      background: var(--surface);
-      border-top: 1px solid var(--border-strong);
-      display: flex;
-      flex-direction: column;
-      z-index: 1000;
-      height: 43dvh;
-      flex-shrink: 0;
-      overflow: hidden;
-      transition: height 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    .nav-marker.overspeed .nav-puck { border-color: #FF453A; }
+    .nav-puck svg {
+      width: 17px;
+      height: 17px;
+      fill: #0A84FF;
+      transform: translateY(-1px);
     }
-    .panel.sheet-compact { height: 22dvh; }
-    .panel.sheet-expanded { height: 74dvh; }
+    .nav-marker.overspeed .nav-puck svg { fill: #FF453A; }
 
-    .sheet-handle {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 8px 0 4px;
-      cursor: pointer;
-      flex-shrink: 0;
+    @keyframes haloPulse {
+      0% { transform: scale(0.7); opacity: 0.9; }
+      100% { transform: scale(1.85); opacity: 0; }
     }
-    .sheet-pill { width: 38px; height: 4px; border-radius: 999px; background: rgba(148, 163, 184, 0.32); }
 
-    .mobile-tabs {
-      display: flex;
-      border-bottom: 1px solid var(--border);
-      padding: 0 10px;
-      gap: 4px;
+    @keyframes limitAlert {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(255, 69, 58, 0.6); }
+      50% { box-shadow: 0 0 0 7px rgba(255, 69, 58, 0); }
+    }
+    .limit-exceeded { animation: limitAlert 0.9s ease-in-out infinite; }
+
+    /* Mobile Bottom Sheet Snap States */
+    .mobile-sheet {
+      transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), height 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .mobile-sheet.dragging { transition: none !important; }
+
+    /* iOS Toggle Switch */
+    .ios-switch {
+      position: relative;
+      display: inline-block;
+      width: 44px;
+      height: 26px;
       flex-shrink: 0;
     }
-    .tab-btn {
-      flex: 1;
-      background: transparent;
-      border: none;
-      border-bottom: 2px solid transparent;
-      color: var(--muted);
-      padding: 8px 6px 9px;
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.04em;
+    .ios-switch input { opacity: 0; width: 0; height: 0; }
+    .ios-slider {
+      position: absolute;
       cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 5px;
+      inset: 0;
+      background: rgba(120, 120, 128, 0.36);
+      border-radius: 9999px;
+      transition: background 0.2s ease;
     }
-    .tab-btn.active { color: var(--text); border-bottom-color: var(--accent); }
-    .badge-count {
-      background: var(--red);
-      color: #fff;
-      font-size: 9px;
-      font-weight: 800;
-      padding: 1px 5px;
-      border-radius: 999px;
+    .ios-slider::before {
+      content: "";
+      position: absolute;
+      height: 22px;
+      width: 22px;
+      left: 2px;
+      bottom: 2px;
+      background: #FFFFFF;
+      border-radius: 9999px;
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
     }
+    .ios-switch input:checked + .ios-slider { background: #30D158; }
+    .ios-switch input:checked + .ios-slider::before { transform: translateX(18px); }
 
-    .panel-scroll {
-      flex: 1;
-      overflow-y: auto;
-      padding: 12px calc(12px + env(safe-area-inset-right, 0px)) calc(14px + env(safe-area-inset-bottom, 0px)) calc(12px + env(safe-area-inset-left, 0px));
-      display: flex;
-      flex-direction: column;
-      gap: 11px;
-      scrollbar-width: thin;
-      scrollbar-color: rgba(148, 163, 184, 0.25) transparent;
+    /* Minimal Replay Scrubber */
+    input[type="range"].scrubber {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 4px;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.18);
+      outline: none;
     }
-
-    .banner {
-      background: rgba(245, 158, 11, 0.12);
-      border: 1px solid rgba(245, 158, 11, 0.38);
-      color: #FDE68A;
-      border-radius: var(--radius-md);
-      padding: 8px 10px;
-      font-size: 11px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-    .banner button {
-      background: var(--amber);
-      color: #090F17;
-      border: none;
-      border-radius: 6px;
-      padding: 5px 10px;
-      font-size: 10.5px;
-      font-weight: 800;
-      cursor: pointer;
-      white-space: nowrap;
-    }
-
-    /* COMPACT ENGINE / STATUS CARD (Zero duplicate speedometer!) */
-    .status-card {
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-lg);
-      padding: 11px 12px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-    .status-card.running { border-color: rgba(52, 211, 153, 0.38); }
-    .status-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-    .eng-title { font-size: 13px; font-weight: 800; color: var(--text); }
-    .eng-title.on { color: var(--green-bright); }
-    .eng-title.warn { color: var(--amber); }
-    .eng-sub { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
-
-    .mode-pill {
-      font-size: 9.5px;
-      font-weight: 800;
-      letter-spacing: 0.05em;
-      padding: 3px 8px;
-      border-radius: 999px;
-      background: var(--green-soft);
-      border: 1px solid rgba(52, 211, 153, 0.4);
-      color: var(--green-bright);
-      white-space: nowrap;
-    }
-    .mode-pill.sport { background: var(--red-soft); border-color: rgba(239, 68, 68, 0.5); color: #FCA5A5; }
-
-    .bar-wrap { display: flex; flex-direction: column; gap: 4px; }
-    .bar-meta { display: flex; justify-content: space-between; font-size: 9.5px; font-weight: 700; color: var(--muted); }
-    .bar-track { height: 5px; border-radius: 999px; background: rgba(7, 11, 18, 0.9); overflow: hidden; }
-    .bar-fill { height: 100%; width: 20%; border-radius: 999px; background: linear-gradient(90deg, #0284C7, #34D399); transition: width 0.35s ease; }
-
-    /* CLEAN 2x2 TELEMETRY GRID */
-    .metrics-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 8px;
-    }
-    .metric-card {
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-md);
-      padding: 9px 10px;
-      min-width: 0;
-    }
-    .metric-k {
-      font-size: 9.5px;
-      font-weight: 700;
-      letter-spacing: 0.05em;
-      text-transform: uppercase;
-      color: var(--muted);
-    }
-    .metric-v {
-      font-family: var(--font-num);
-      font-size: 16px;
-      font-weight: 800;
-      color: var(--text);
-      margin-top: 3px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .metric-v.accent { color: var(--accent); }
-    .metric-v.green { color: var(--green-bright); }
-    .metric-v.amber { color: var(--amber); }
-    .metric-s {
-      font-size: 10px;
-      color: var(--muted);
-      margin-top: 2px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    /* PRIMARY ACTION ROW (Native Maps Handoff + Trip Report) */
-    .action-row {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-    }
-    .action-btn {
-      height: 38px;
-      border-radius: var(--radius-md);
-      border: 1px solid var(--border-strong);
-      background: var(--surface-2);
-      color: var(--text);
-      font-size: 11.5px;
-      font-weight: 700;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 7px;
-      cursor: pointer;
-      transition: background 0.15s ease, border-color 0.15s ease;
-    }
-    .action-btn:active { transform: scale(0.97); }
-    .action-btn.primary {
-      background: rgba(14, 65, 102, 0.72);
-      border-color: rgba(56, 189, 248, 0.55);
-      color: #E0F2FE;
-    }
-    .action-btn.emerald {
-      background: rgba(12, 66, 52, 0.65);
-      border-color: rgba(52, 211, 153, 0.48);
-      color: #D1FAE5;
-    }
-    .action-btn svg { width: 15px; height: 15px; stroke-width: 2; flex-shrink: 0; }
-
-    /* SECTION HEADERS, ALERTS & ROUTE CONTROLS */
-    .section-hdr {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      font-size: 10px;
-      font-weight: 800;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: var(--muted);
-    }
-    .link-btn {
-      background: transparent;
-      border: none;
-      color: var(--accent);
-      font-size: 10.5px;
-      font-weight: 700;
+    input[type="range"].scrubber::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 9999px;
+      background: #FFFFFF;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
       cursor: pointer;
     }
 
-    .alert-list { display: flex; flex-direction: column; gap: 6px; }
-    .alert-item {
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      border-left: 3px solid var(--accent);
-      border-radius: var(--radius-md);
-      padding: 8px 10px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-    }
-    .alert-item.overspeed { border-left-color: var(--red); background: rgba(45, 13, 18, 0.55); }
-    .alert-item.engine { border-left-color: var(--green-bright); background: rgba(11, 34, 28, 0.55); }
-    .alert-item-main { font-size: 11.5px; font-weight: 700; color: var(--text); }
-    .alert-item-sub { font-size: 10px; color: var(--muted); margin-top: 2px; }
-    .alert-item-time { font-size: 10px; color: var(--muted); font-weight: 600; white-space: nowrap; }
-    .empty-state {
-      text-align: center;
-      color: var(--muted);
-      font-size: 11px;
-      padding: 14px 10px;
-      border: 1px dashed var(--border-strong);
-      border-radius: var(--radius-md);
-    }
-
-    .route-controls {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-    select, .btn {
-      background: var(--surface-2);
-      color: var(--text);
-      border: 1px solid var(--border-strong);
-      border-radius: var(--radius-md);
-      padding: 8px 10px;
-      font-size: 11.5px;
-      font-weight: 700;
-    }
-    select { width: 100%; }
-    .btn { cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-    .btn.active { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
-    .btn.active-red { border-color: var(--red); color: #FCA5A5; background: var(--red-soft); }
-    .btn-row-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
-    .btn-row-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; }
-
-    .tab-pane { display: none; flex-direction: column; gap: 10px; }
-    .tab-pane.active { display: flex; }
-
-    /* =====================================================================
-       5. DESKTOP SPLIT-SCREEN (>= 900px)
-       ===================================================================== */
-    @media (min-width: 900px) {
-      .desktop-clock { display: block; }
-      .hud-road-name { max-width: 260px; }
-      .workspace { flex-direction: row; }
-      .map-wrap { flex: 1; height: 100%; }
-      .panel {
-        width: 390px;
-        height: 100% !important;
-        border-top: none;
-        border-left: 1px solid var(--border-strong);
-      }
-      .sheet-handle, .mobile-tabs { display: none; }
-      .tab-pane { display: flex !important; }
-    }
-    @media (min-width: 1280px) {
-      .panel { width: 420px; }
-    }
-
-    /* =====================================================================
-       6. MODALS (SETTINGS & DETAILED TRIP REPORT)
-       ===================================================================== */
-    .modal-backdrop {
-      position: fixed; inset: 0;
-      background: rgba(3, 6, 12, 0.78);
-      backdrop-filter: blur(8px);
-      z-index: 3000;
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 14px;
-    }
-    .modal-backdrop.open { display: flex; }
-    .modal, .report-modal {
-      width: 100%;
-      max-height: 90dvh;
-      overflow-y: auto;
-      background: #0F1623;
-      border: 1px solid var(--border-strong);
-      border-radius: var(--radius-xl);
-      padding: 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 11px;
-      box-shadow: 0 24px 48px rgba(0, 0, 0, 0.75);
-    }
-    .modal { max-width: 440px; }
-    .report-modal { max-width: 560px; gap: 12px; }
-    .modal h2, .report-modal h2 { font-size: 15px; font-weight: 800; }
-    .field { display: flex; flex-direction: column; gap: 4px; }
-    .field label { font-size: 11px; color: var(--muted); font-weight: 700; }
-    .field input, .field select {
-      width: 100%;
-      background: #080D16;
-      border: 1px solid var(--border-strong);
-      color: var(--text);
-      padding: 9px 10px;
-      border-radius: var(--radius-sm);
-      font-size: 12px;
-    }
-    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-    .toggle-row {
-      display: flex; align-items: center; justify-content: space-between;
-      background: #0A101B; border: 1px solid var(--border);
-      border-radius: var(--radius-md); padding: 9px 11px; font-size: 12px; font-weight: 600;
-    }
-    .toggle-row input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--accent); }
-    .modal-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 4px; }
-    .hint { font-size: 11px; color: var(--muted); line-height: 1.45; }
-
-    .report-header {
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      border-bottom: 1px solid var(--border); padding-bottom: 10px;
-    }
-    .report-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
-    @media (max-width: 440px) { .report-grid { grid-template-columns: repeat(2, 1fr); } }
-    .os-list { display: flex; flex-direction: column; gap: 6px; max-height: 230px; overflow-y: auto; }
-    .os-row {
-      background: rgba(45, 13, 18, 0.55);
-      border: 1px solid rgba(239, 68, 68, 0.42);
-      border-left: 3px solid var(--red);
-      border-radius: var(--radius-md);
-      padding: 8px 10px;
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    }
-    .os-row.zone-vio {
-      background: rgba(54, 41, 8, 0.52);
-      border-color: rgba(250, 204, 21, 0.42);
-      border-left-color: var(--yellow);
-    }
-    .os-main { font-size: 11.5px; font-weight: 800; color: #FCA5A5; }
-    .os-row.zone-vio .os-main { color: #FDE047; }
-    .os-sub { font-size: 10px; color: var(--muted); margin-top: 2px; }
-    .btn-locate {
-      background: rgba(239, 68, 68, 0.2); border: 1px solid rgba(239, 68, 68, 0.6);
-      color: #FECACA; border-radius: 7px; padding: 5px 9px; font-size: 10px; font-weight: 800;
-      cursor: pointer; white-space: nowrap; flex-shrink: 0;
-    }
+    /* Hidden subtle scrollbar */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .subtle-scroll::-webkit-scrollbar { width: 4px; }
+    .subtle-scroll::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.16); border-radius: 9999px; }
   </style>
 </head>
-<body>
-<div class="app">
-  <!-- LIVE ALERT TOAST -->
-  <div class="alert-toast" id="alertToast">
-    <div>
-      <div class="alert-toast-title" id="alertToastTitle">Alert</div>
-      <div class="alert-toast-body" id="alertToastBody">--</div>
+<body class="bg-oled text-white font-sans select-none">
+
+<div id="appRoot" class="relative w-full h-[100dvh] overflow-hidden bg-oled">
+
+  <!-- ==================== LAYER 0: FULL-BLEED 3D VECTOR MAP ==================== -->
+  <div id="map" class="fixed inset-0 w-full h-full z-0"></div>
+
+  <!-- ==================== LAYER 1: FLOATING TOP NOTIFICATION TOAST ==================== -->
+  <div id="alertToast" class="fixed top-[calc(env(safe-area-inset-top,0px)+14px)] left-1/2 -translate-x-1/2 -translate-y-4 z-[2500] w-[min(90vw,380px)] material-glass rounded-2xl px-4 py-3 flex items-center justify-between gap-3 opacity-0 pointer-events-none transition-all duration-200">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <span id="toastDot" class="w-2.5 h-2.5 rounded-full bg-iosRed shrink-0"></span>
+      <div class="min-w-0">
+        <div id="alertToastTitle" class="text-[12.5px] font-semibold text-white truncate">Alert</div>
+        <div id="alertToastBody" class="text-[11px] text-zinc-400 truncate mt-0.5">--</div>
+      </div>
     </div>
-    <button class="alert-toast-close" id="btnCloseToast" aria-label="Close">✕</button>
+    <button id="btnCloseToast" aria-label="Dismiss" class="w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 text-zinc-300 text-[11px] flex items-center justify-center shrink-0 transition">✕</button>
   </div>
 
-  <!-- 1. TOP HEADER BAR -->
-  <header class="topbar">
-    <div class="brand">
-      <div class="h-badge">H</div>
-      <div class="brand-copy">
-        <div class="brand-title">HONDA <span>BRIO i-VTEC</span></div>
-        <div class="brand-sub" id="lastUpdated">Configure URL or tap Demo</div>
+  <!-- ==================== LAYER 2: TOP-LEFT FLOATING VEHICLE / SPEED CAPSULE (MOBILE) ==================== -->
+  <!-- On Desktop (>= md), this info lives cleanly inside the left floating inspector card to avoid duplication -->
+  <div id="mobileTopHud" class="md:hidden fixed top-[calc(env(safe-area-inset-top,0px)+12px)] left-3 z-20 max-w-[calc(100%-68px)] material-glass rounded-2xl px-3.5 py-2 flex items-center gap-3">
+    <div class="flex items-baseline gap-1.5 pr-3 border-r border-white/10">
+      <span id="mobHudSpeed" class="text-[28px] font-bold tracking-tight leading-none tabular-nums text-white">--</span>
+      <div class="flex flex-col leading-none">
+        <span id="mobHudGear" class="text-[11px] font-bold text-iosRed">N</span>
+        <span class="text-[8.5px] font-medium text-zinc-400 mt-0.5">km/h</span>
       </div>
     </div>
 
-    <div class="topbar-right">
-      <div class="desktop-clock" id="desktopClock">--:--</div>
-      <div class="status-pill" id="statusPill">
-        <span class="dot" id="statusDot"></span>
-        <span id="statusText">OFFLINE</span>
+    <div class="min-w-0 flex-1">
+      <div class="flex items-center gap-1.5">
+        <span id="mobStatusDot" class="w-1.5 h-1.5 rounded-full bg-zinc-500 shrink-0"></span>
+        <span id="mobStatusText" class="text-[10px] font-semibold tracking-wide text-zinc-300 uppercase">OFFLINE</span>
+        <span id="mobLimitTag" class="text-[9px] font-semibold text-zinc-400">· GLOBAL</span>
       </div>
-      <button class="icon-btn" id="btnAlertsToggle" title="Toggle Live Notifications" aria-label="Notifications">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-      </button>
-      <button class="icon-btn" id="btnSettings" title="Tracker Settings" aria-label="Settings">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-      </button>
-    </div>
-  </header>
-
-  <!-- 2. RESPONSIVE WORKSPACE -->
-  <div class="workspace">
-    <!-- TRUE 3D VECTOR MAP PANE (MAPLIBRE GL JS) -->
-    <div class="map-wrap">
-      <div id="map"></div>
-
-      <!-- SINGLE CLEAN SPEED + LIMIT HUD (TOP-LEFT) -->
-      <div class="map-hud" id="mapHud">
-        <div class="hud-spd-block">
-          <div class="hud-spd-val" id="hudSpeed">--</div>
-          <div class="hud-spd-meta">
-            <span class="hud-unit">KM/H</span>
-            <span class="hud-gear" id="hudGear">N</span>
-          </div>
-        </div>
-        <div class="hud-road-block">
-          <div class="hud-badges">
-            <span class="limit-badge" id="speedLimitBadge">GLOBAL</span>
-          </div>
-          <div class="hud-road-name" id="hudRoadName">Normal Corridor</div>
-        </div>
-        <div class="limit-sign" id="limitSign" title="Active Speed Limit">
-          <div class="limit-sign-val" id="hudLimit">80</div>
-          <div class="limit-sign-lbl" id="hudLimitSrc">LIM</div>
-        </div>
-      </div>
-
-      <!-- CLEAN RIGHT-SIDE MAP CONTROLS (38px ICON STACK) -->
-      <div class="map-controls">
-        <button class="map-btn active" id="btnPitchMode" title="Toggle 3D / 2D Camera">
-          <span class="map-btn-txt" id="lblPitchMode" style="font-size:11px;margin-top:0">3D</span>
-        </button>
-        <button class="map-btn" id="btnRouteToggle" title="Toggle Live / Full Route">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>
-        </button>
-        <button class="map-btn active" id="btnFollow" title="Follow Vehicle">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>
-        </button>
-        <button class="map-btn" id="btnLayer" title="Switch Map Style (Dark / Street / Satellite)">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
-        </button>
-        <button class="map-btn" id="btnNativeMapFab" title="Open in Phone Maps">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
-        </button>
-      </div>
-
-      <!-- BOTTOM-LEFT ROUTE LEGEND & SENSOR CHIP -->
-      <div class="map-bottom-left">
-        <div class="route-legend" id="routeLegend">
-          <span class="leg-item"><span class="leg-swatch" style="background:#38BDF8"></span>Normal</span>
-          <span class="leg-item"><span class="leg-swatch" style="background:#FACC15"></span>Zone</span>
-          <span class="leg-item"><span class="leg-swatch" style="background:#EF4444"></span>Global</span>
-        </div>
-        <div class="source-chip" id="fusionChip">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a10 10 0 1 0 10 10"/><path d="M12 6a6 6 0 1 0 6 6"/><circle cx="12" cy="12" r="2"/></svg>
-          <span id="fusionChipText">GPS KALMAN</span>
-        </div>
-      </div>
+      <div id="mobRoadName" class="text-[12px] font-medium text-white truncate mt-0.5">Normal Corridor</div>
     </div>
 
-    <!-- BOTTOM SHEET (PHONE) / RIGHT SIDEBAR (DESKTOP) -->
-    <aside class="panel" id="sheetPanel">
-      <div class="sheet-handle" id="sheetHandle" title="Tap to resize panel">
-        <div class="sheet-pill"></div>
-      </div>
-
-      <nav class="mobile-tabs">
-        <button class="tab-btn active" data-tab="paneOverview">Overview</button>
-        <button class="tab-btn" data-tab="paneAlerts">Alerts <span class="badge-count" id="alertBadge" style="display:none">0</span></button>
-        <button class="tab-btn" data-tab="paneTrips">Trips</button>
-      </nav>
-
-      <div class="panel-scroll">
-        <div class="banner" id="setupBanner">
-          <span>Add your Apps Script <b>/exec</b> URL in Settings to connect.</span>
-          <button id="btnDemoQuick">Demo</button>
-        </div>
-
-        <!-- PANE 1: OVERVIEW (Zero duplication) -->
-        <section class="tab-pane active" id="paneOverview">
-          <div class="status-card" id="statusCard">
-            <div class="status-row">
-              <div>
-                <div class="eng-title" id="valEngBadge">STANDBY</div>
-                <div class="eng-sub" id="valRpm">Waiting for live telemetry</div>
-              </div>
-              <span class="mode-pill" id="ecoPill">i-VTEC ECO</span>
-            </div>
-            <div class="bar-wrap">
-              <div class="bar-meta">
-                <span id="thermalLbl">Engine Coolant • --</span>
-                <span id="thermalTarget">60°C Target</span>
-              </div>
-              <div class="bar-track"><div class="bar-fill" id="thermalFill"></div></div>
-            </div>
-          </div>
-
-          <div class="metrics-grid">
-            <div class="metric-card">
-              <div class="metric-k">Trip / Odo</div>
-              <div class="metric-v accent" id="valTrip">-- km</div>
-              <div class="metric-s" id="valOdo">ODO --</div>
-            </div>
-            <div class="metric-card">
-              <div class="metric-k">Fuel / Mileage</div>
-              <div class="metric-v green" id="valFuel">--</div>
-              <div class="metric-s" id="valKmpl">-- km/L</div>
-            </div>
-            <div class="metric-card">
-              <div class="metric-k">Weather / AQI</div>
-              <div class="metric-v" id="valWx">--</div>
-              <div class="metric-s" id="valAqi">AQI --</div>
-            </div>
-            <div class="metric-card">
-              <div class="metric-k">Actual Run</div>
-              <div class="metric-v accent" id="valActualRun">-- km</div>
-              <div class="metric-s" id="valPts">Max -- km/h</div>
-            </div>
-          </div>
-
-          <div class="action-row">
-            <button class="action-btn primary" id="btnNavigateNative">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
-              <span id="lblNavigateNative">Open in Maps</span>
-            </button>
-            <button class="action-btn emerald" id="btnOpenReport">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-              <span>Trip Report</span>
-            </button>
-          </div>
-        </section>
-
-        <!-- PANE 2: LIVE ALERTS -->
-        <section class="tab-pane" id="paneAlerts">
-          <div class="section-hdr">
-            <span>Live Alerts</span>
-            <button class="link-btn" id="btnClearAlerts">Clear All</button>
-          </div>
-          <div class="alert-list" id="alertList">
-            <div class="empty-state">No alerts yet. Engine start and speed limit violations will appear here.</div>
-          </div>
-        </section>
-
-        <!-- PANE 3: TRIPS & TOOLS -->
-        <section class="tab-pane" id="paneTrips">
-          <div class="section-hdr">
-            <span>Route History &amp; Tools</span>
-            <span id="osmCacheStat" style="color:var(--accent)">OSM Cache: 0</span>
-          </div>
-          <div class="route-controls">
-            <select id="dayFilter">
-              <option value="ALL">All Last 5 Days</option>
-            </select>
-            <div class="btn-row-3">
-              <button class="btn" id="btnSnapRoad">Snap: OFF</button>
-              <button class="btn" id="btnRefresh">Refresh</button>
-              <button class="btn" id="btnGpx">GPX</button>
-            </div>
-            <div class="btn-row-2">
-              <button class="btn" id="btnGoogleMapsAlt">Google Maps</button>
-              <button class="btn" id="btnNightRed">Night Red</button>
-            </div>
-          </div>
-        </section>
-      </div>
-    </aside>
+    <div id="mobLimitSign" class="w-9 h-9 rounded-full bg-white border-[3.5px] border-[#DC2626] text-black flex flex-col items-center justify-center shrink-0">
+      <span id="mobHudLimit" class="text-[13px] font-extrabold leading-none tabular-nums">80</span>
+    </div>
   </div>
+
+  <!-- ==================== LAYER 3: UNIFIED FLOATING MAP CONTROL CAPSULE (TOP-RIGHT) ==================== -->
+  <!-- Inspired by Apple Maps & Uber: one cohesive frosted vertical pill with crisp 1px dividers -->
+  <div class="fixed top-[calc(env(safe-area-inset-top,0px)+12px)] right-3 md:top-4 md:right-4 z-20 flex flex-col gap-2.5">
+    <div class="material-glass rounded-2xl flex flex-col overflow-hidden divide-y divide-white/10">
+      <button id="btnPitchMode" title="Toggle 3D / 2D Camera (Key: 3)" class="w-10 h-10 flex items-center justify-center text-[11px] font-bold text-iosBlue hover:bg-white/10 active:bg-white/15 transition">
+        <span id="lblPitchMode">3D</span>
+      </button>
+
+      <button id="btnFollow" title="Center & Follow Vehicle (Key: F)" class="w-10 h-10 flex items-center justify-center text-iosBlue hover:bg-white/10 active:bg-white/15 transition">
+        <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
+      </button>
+
+      <button id="btnRouteToggle" title="Toggle Route Track (Key: T)" class="w-10 h-10 flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/10 active:bg-white/15 transition">
+        <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>
+      </button>
+
+      <button id="btnLayer" title="Map Style (Dark / Street / Satellite)" class="w-10 h-10 flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/10 active:bg-white/15 transition">
+        <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+      </button>
+    </div>
+
+    <!-- Secondary Utility Pill (Notifications & Settings) -->
+    <div class="material-glass rounded-2xl flex flex-col overflow-hidden divide-y divide-white/10">
+      <button id="btnAlertsToggle" title="Toggle Live Notifications" class="w-10 h-10 flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/10 active:bg-white/15 transition">
+        <svg class="w-[17px] h-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+      </button>
+      <button id="btnSettings" title="Settings" class="w-10 h-10 flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/10 active:bg-white/15 transition">
+        <svg class="w-[17px] h-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== LAYER 4: FLOATING TRIP REPLAY BAR ==================== -->
+  <div id="replayBar" class="hidden fixed bottom-[calc(44dvh+12px)] md:bottom-5 left-1/2 md:left-[calc(50%+185px)] -translate-x-1/2 z-30 w-[min(92vw,420px)] material-glass rounded-2xl px-3.5 py-2.5 items-center gap-3">
+    <button id="btnReplayPlay" aria-label="Play or Pause" class="w-8 h-8 rounded-full bg-white text-black flex items-center justify-center shrink-0 active:scale-95 transition">
+      <svg id="icoReplayPlay" class="w-3.5 h-3.5 translate-x-[0.5px]" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+    </button>
+    <div class="flex-1 min-w-0 flex flex-col gap-1.5">
+      <div class="flex items-center justify-between text-[11px] font-medium">
+        <span id="replayTimeLbl" class="text-white tabular-nums">Replay</span>
+        <span id="replaySpdLbl" class="text-zinc-400 tabular-nums">-- km/h</span>
+      </div>
+      <input id="replaySlider" type="range" min="0" max="100" value="0" class="scrubber w-full" />
+    </div>
+    <button id="btnReplaySpeed" class="px-2 h-7 rounded-lg bg-white/10 text-[11px] font-semibold text-white shrink-0">2x</button>
+    <button id="btnReplayClose" aria-label="Close Replay" class="w-7 h-7 rounded-full bg-white/10 text-zinc-300 text-xs flex items-center justify-center shrink-0">✕</button>
+  </div>
+
+  <!-- ==================== LAYER 5: SPATIAL INSPECTOR (MOBILE SHEET / DESKTOP FLOATING SIDEBAR) ==================== -->
+  <aside id="inspectorPanel" class="mobile-sheet fixed inset-x-0 bottom-0 h-[44dvh] rounded-t-[26px] md:inset-x-auto md:left-4 md:top-4 md:bottom-4 md:h-auto md:w-[368px] lg:w-[392px] md:rounded-[26px] z-30 material-sheet flex flex-col overflow-hidden">
+
+    <!-- Mobile Touch-Draggable Grabber Handle -->
+    <div id="sheetHandle" class="md:hidden w-full pt-2.5 pb-1.5 flex items-center justify-center cursor-grab active:cursor-grabbing shrink-0">
+      <div class="w-9 h-1 rounded-full bg-white/25"></div>
+    </div>
+
+    <!-- Header inside Inspector (Vehicle Identity + Tesla-style Speed/Limit on Desktop) -->
+    <div class="px-4 pt-1 md:pt-4 pb-3 border-b border-white/[0.08] shrink-0">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-7 h-7 rounded-lg bg-white/[0.06] border border-white/10 flex items-center justify-center text-iosRed font-black text-xs shrink-0">H</div>
+          <div class="min-w-0">
+            <div class="text-[14px] font-semibold tracking-tight text-white truncate">Honda Brio i-VTEC</div>
+            <div id="lastUpdated" class="text-[11px] text-zinc-400 truncate">Configure URL or tap Demo</div>
+          </div>
+        </div>
+        <div id="statusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/[0.06] text-[10px] font-semibold tracking-wide text-zinc-300 shrink-0">
+          <span id="statusDot" class="w-1.5 h-1.5 rounded-full bg-zinc-500"></span>
+          <span id="statusText">OFFLINE</span>
+        </div>
+      </div>
+
+      <!-- Desktop Hero Telemetry Strip (Tesla Minimalist Layout) -->
+      <div class="hidden md:flex items-center justify-between mt-4 pt-3.5 border-t border-white/[0.07]">
+        <div class="flex items-baseline gap-2">
+          <span id="deskSpeed" class="text-[46px] font-bold tracking-tighter leading-none tabular-nums text-white">--</span>
+          <div class="flex flex-col">
+            <span id="deskGear" class="text-sm font-bold text-iosRed leading-none">N</span>
+            <span class="text-[11px] font-medium text-zinc-400 mt-1">km/h</span>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="text-right min-w-0">
+            <div id="deskLimitSource" class="text-[10px] font-semibold tracking-wider uppercase text-zinc-400">GLOBAL</div>
+            <div id="deskRoadName" class="text-[12.5px] font-medium text-zinc-100 truncate max-w-[140px] mt-0.5">Normal Corridor</div>
+            <div id="deskHeading" class="text-[10.5px] text-zinc-500 tabular-nums mt-0.5">0° N</div>
+          </div>
+          <div id="deskLimitSign" class="w-11 h-11 rounded-full bg-white border-[4px] border-[#DC2626] text-black flex flex-col items-center justify-center shrink-0">
+            <span id="deskLimit" class="text-[15px] font-extrabold leading-none tabular-nums">80</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- iOS Segmented Control -->
+    <div class="px-4 pt-3 pb-2 shrink-0">
+      <div class="grid grid-cols-4 p-0.5 rounded-xl bg-white/[0.06] border border-white/[0.06]">
+        <button data-tab="paneOverview" class="seg-btn py-1.5 rounded-[10px] text-[11.5px] font-semibold text-white bg-white/[0.14] shadow-sm transition">Live</button>
+        <button data-tab="paneChart" class="seg-btn py-1.5 rounded-[10px] text-[11.5px] font-medium text-zinc-400 hover:text-zinc-200 transition">Chart</button>
+        <button data-tab="paneAlerts" class="seg-btn py-1.5 rounded-[10px] text-[11.5px] font-medium text-zinc-400 hover:text-zinc-200 inline-flex items-center justify-center gap-1 transition">
+          Alerts <span id="alertBadge" class="hidden w-4 h-4 rounded-full bg-iosRed text-white text-[9px] font-bold items-center justify-center">0</span>
+        </button>
+        <button data-tab="paneTrips" class="seg-btn py-1.5 rounded-[10px] text-[11.5px] font-medium text-zinc-400 hover:text-zinc-200 transition">Trips</button>
+      </div>
+    </div>
+
+    <!-- Scrollable Inspector Body -->
+    <div class="flex-1 overflow-y-auto subtle-scroll px-4 pb-[calc(16px+env(safe-area-inset-bottom,0px))] pt-1 flex flex-col gap-3">
+
+      <!-- Setup Prompt Banner -->
+      <div id="setupBanner" class="hidden rounded-2xl bg-iosAmber/10 border border-iosAmber/25 px-3.5 py-2.5 items-center justify-between gap-2">
+        <span class="text-[11.5px] text-amber-200/90 leading-snug">Add your Apps Script URL in Settings or preview with demo data.</span>
+        <button id="btnDemoQuick" class="px-3 py-1.5 rounded-full bg-white text-black text-[11px] font-semibold shrink-0 active:scale-95 transition">Demo</button>
+      </div>
+
+      <!-- ==================== TAB 1: LIVE OVERVIEW ==================== -->
+      <section id="paneOverview" class="tab-pane flex flex-col gap-3">
+        <!-- Primary Action Pills (Uber / Apple Maps Style) -->
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btnNavigateNative" class="h-10 rounded-full bg-iosBlue hover:bg-blue-500 text-white text-[12.5px] font-semibold inline-flex items-center justify-center gap-1.5 active:scale-[0.98] transition">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
+            <span id="lblNavigateNative">Directions</span>
+          </button>
+          <button id="btnOpenReport" class="h-10 rounded-full bg-white/[0.08] hover:bg-white/[0.13] text-white text-[12.5px] font-semibold inline-flex items-center justify-center gap-1.5 active:scale-[0.98] transition">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+            <span>Trip Report</span>
+          </button>
+        </div>
+
+        <!-- Clean Apple/Tesla Key-Value Telemetry List -->
+        <div class="rounded-2xl bg-white/[0.04] border border-white/[0.06] divide-y divide-white/[0.06] overflow-hidden">
+          <!-- Row 1: Powertrain & Mode -->
+          <div class="px-3.5 py-3 flex items-center justify-between gap-2">
+            <div>
+              <div class="text-[11px] font-medium text-zinc-400">Powertrain</div>
+              <div id="valEngBadge" class="text-[14px] font-semibold text-white mt-0.5">Standby</div>
+              <div id="valRpm" class="text-[11px] text-zinc-500 mt-0.5">Waiting for telemetry</div>
+            </div>
+            <div class="text-right">
+              <span id="ecoPill" class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-iosGreen/15 text-iosGreen">ECO</span>
+              <div id="fusionSourceText" class="text-[10.5px] text-zinc-500 mt-1.5">GPS Kalman</div>
+            </div>
+          </div>
+
+          <!-- Row 2: Engine Thermal Progress -->
+          <div class="px-3.5 py-3 flex flex-col gap-2">
+            <div class="flex items-center justify-between text-[11.5px]">
+              <span id="thermalLbl" class="font-medium text-zinc-300">Coolant · --</span>
+              <span id="thermalTarget" class="font-semibold text-zinc-400">60°C Target</span>
+            </div>
+            <div class="h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
+              <div id="thermalFill" class="h-full w-[14%] rounded-full bg-iosBlue transition-all duration-500"></div>
+            </div>
+          </div>
+
+          <!-- Row 3: 2x2 Minimal Metrics -->
+          <div class="grid grid-cols-2 divide-x divide-white/[0.06]">
+            <div class="px-3.5 py-3">
+              <div class="text-[10.5px] font-medium text-zinc-400">Trip Distance</div>
+              <div id="valTrip" class="text-[17px] font-bold text-white tabular-nums mt-0.5">-- km</div>
+              <div id="valOdo" class="text-[10.5px] text-zinc-500 tabular-nums mt-0.5">ODO --</div>
+            </div>
+            <div class="px-3.5 py-3">
+              <div class="text-[10.5px] font-medium text-zinc-400">Fuel &amp; Economy</div>
+              <div id="valFuel" class="text-[17px] font-bold text-white tabular-nums mt-0.5">--</div>
+              <div id="valKmpl" class="text-[10.5px] text-zinc-500 tabular-nums mt-0.5">-- km/L</div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 divide-x divide-white/[0.06]">
+            <div class="px-3.5 py-3">
+              <div class="text-[10.5px] font-medium text-zinc-400">Filtered Run</div>
+              <div id="valActualRun" class="text-[17px] font-bold text-white tabular-nums mt-0.5">-- km</div>
+              <div id="valPts" class="text-[10.5px] text-zinc-500 tabular-nums mt-0.5">Max -- km/h</div>
+            </div>
+            <div class="px-3.5 py-3">
+              <div class="text-[10.5px] font-medium text-zinc-400">Environment</div>
+              <div id="valWx" class="text-[15px] font-semibold text-white truncate mt-0.5">--</div>
+              <div id="valAqi" class="text-[10.5px] text-zinc-500 mt-0.5">AQI --</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: TRADING-GRADE SPEED CHART ==================== -->
+      <section id="paneChart" class="tab-pane hidden flex-col gap-3">
+        <div class="rounded-2xl bg-white/[0.04] border border-white/[0.06] p-3.5 flex flex-col gap-3">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="text-[11px] font-medium text-zinc-400">Peak Velocity</div>
+              <div class="flex items-baseline gap-2 mt-0.5">
+                <span id="chartPeakSpd" class="text-2xl font-bold tracking-tight tabular-nums text-white">-- km/h</span>
+                <span id="chartAvgDelta" class="text-[11px] font-semibold text-iosGreen tabular-nums">Avg --</span>
+              </div>
+            </div>
+            <button id="btnStartReplay" class="px-3 py-1.5 rounded-full bg-white text-black text-[11px] font-semibold inline-flex items-center gap-1.5 active:scale-95 transition">
+              <svg class="w-3 h-3" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+              Replay
+            </button>
+          </div>
+
+          <div class="h-[170px] w-full relative">
+            <canvas id="speedChart"></canvas>
+          </div>
+
+          <div class="flex items-center justify-between text-[10.5px] text-zinc-500 pt-1 border-t border-white/[0.06]">
+            <span>Tap any point on curve to locate on map</span>
+            <span class="inline-flex items-center gap-2">
+              <span class="inline-flex items-center gap-1"><span class="w-2 h-0.5 bg-iosBlue"></span>Speed</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2 h-0.5 bg-iosRed"></span>Limit</span>
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: CHRONOLOGICAL ALERTS ==================== -->
+      <section id="paneAlerts" class="tab-pane hidden flex-col gap-2.5">
+        <div class="flex items-center justify-between px-0.5">
+          <span class="text-[11px] font-semibold text-zinc-400">Recent Events</span>
+          <button id="btnClearAlerts" class="text-[11.5px] font-semibold text-iosBlue hover:opacity-80 transition">Clear</button>
+        </div>
+        <div id="alertList" class="flex flex-col gap-2">
+          <div class="rounded-2xl bg-white/[0.03] border border-white/[0.06] py-8 px-4 text-center text-[12px] text-zinc-500">
+            No alerts recorded yet.
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 4: TRIPS, DAYS & UTILITIES ==================== -->
+      <section id="paneTrips" class="tab-pane hidden flex-col gap-3">
+        <!-- TradingView-style Horizontal Day Pills -->
+        <div class="flex flex-col gap-1.5">
+          <div class="flex items-center justify-between px-0.5">
+            <span class="text-[11px] font-semibold text-zinc-400">Timeframe</span>
+            <span id="osmCacheStat" class="text-[10.5px] font-medium text-zinc-500">OSM Cache: 0</span>
+          </div>
+          <div id="dayPills" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            <button data-day="ALL" class="day-pill px-3 py-1.5 rounded-full bg-white text-black text-[11.5px] font-semibold whitespace-nowrap transition">5 Days</button>
+          </div>
+        </div>
+
+        <!-- Clean iOS Action List -->
+        <div class="rounded-2xl bg-white/[0.04] border border-white/[0.06] divide-y divide-white/[0.06] overflow-hidden">
+          <div class="px-3.5 py-2.5 flex items-center justify-between">
+            <div>
+              <div class="text-[12.5px] font-medium text-white">Snap Route to Road</div>
+              <div class="text-[10.5px] text-zinc-500">OSRM map matching in Route view</div>
+            </div>
+            <label class="ios-switch"><input id="chkSnapRoad" type="checkbox" /><span class="ios-slider"></span></label>
+          </div>
+
+          <div class="px-3.5 py-2.5 flex items-center justify-between">
+            <div>
+              <div class="text-[12.5px] font-medium text-white">Night Red Cockpit</div>
+              <div class="text-[10.5px] text-zinc-500">Low-glare amber-red night filter</div>
+            </div>
+            <label class="ios-switch"><input id="chkNightRed" type="checkbox" /><span class="ios-slider"></span></label>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2">
+          <button id="btnRefresh" class="h-9 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] text-[12px] font-semibold text-white transition active:scale-95">Sync</button>
+          <button id="btnGpx" class="h-9 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] text-[12px] font-semibold text-white transition active:scale-95">GPX</button>
+          <button id="btnGoogleMapsAlt" class="h-9 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] text-[12px] font-semibold text-white transition active:scale-95">Google Maps</button>
+        </div>
+
+        <!-- Route Legend (Clean inline) -->
+        <div id="routeLegend" class="hidden items-center justify-between px-3 py-2 rounded-xl bg-white/[0.03] border border-white/[0.05] text-[10.5px] text-zinc-400">
+          <span class="font-medium">Route Colors</span>
+          <div class="flex items-center gap-3">
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-1 rounded-full bg-iosBlue"></span>Normal</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-1 rounded-full bg-iosAmber"></span>Zone</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-1 rounded-full bg-iosRed"></span>Global</span>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </aside>
 </div>
 
-<!-- SETTINGS MODAL -->
-<div class="modal-backdrop" id="settingsModal">
-  <div class="modal">
-    <h2>Tracker &amp; Alert Settings</h2>
-    <div class="hint">Stored locally on this device. Works with your existing Google Apps Script backend.</div>
-    <div class="field">
-      <label for="inpUrl">Google Apps Script /exec URL</label>
-      <input id="inpUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
+<!-- ==================== SETTINGS MODAL (iOS Sheet Style) ==================== -->
+<div id="settingsModal" class="hidden fixed inset-0 z-[3000] bg-black/70 backdrop-blur-md items-center justify-center p-4">
+  <div class="w-full max-w-md max-h-[88dvh] overflow-y-auto subtle-scroll rounded-[24px] bg-[#16161A] border border-white/10 p-5 flex flex-col gap-4 shadow-2xl">
+    <div class="flex items-center justify-between">
+      <h2 class="text-[16px] font-bold tracking-tight text-white">Settings</h2>
+      <button id="btnCloseModalTop" aria-label="Close" class="w-7 h-7 rounded-full bg-white/10 text-zinc-300 text-xs flex items-center justify-center">✕</button>
     </div>
-    <div class="field">
-      <label for="inpKey">Secret Key / PIN</label>
-      <input id="inpKey" type="text" placeholder="3977" />
-    </div>
-    <div class="grid-2">
-      <div class="field">
-        <label for="inpMaxSpeed">Max Speed Limit (km/h)</label>
-        <input id="inpMaxSpeed" type="number" min="30" max="160" step="5" value="80" />
+
+    <div class="flex flex-col gap-3">
+      <div class="flex flex-col gap-1">
+        <label for="inpUrl" class="text-[11px] font-medium text-zinc-400">Apps Script /exec Endpoint</label>
+        <input id="inpUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full h-10 rounded-xl bg-black/60 border border-white/10 px-3 text-[12.5px] text-white placeholder-zinc-600 focus:outline-none focus:border-iosBlue" />
       </div>
-      <div class="field">
-        <label for="inpPoll">Refresh Interval</label>
-        <select id="inpPoll">
-          <option value="10000">10 sec (Live)</option>
-          <option value="20000">20 sec (Balanced)</option>
-          <option value="30000">30 sec (Low Data)</option>
+
+      <div class="grid grid-cols-2 gap-2.5">
+        <div class="flex flex-col gap-1">
+          <label for="inpKey" class="text-[11px] font-medium text-zinc-400">Secret PIN</label>
+          <input id="inpKey" type="text" placeholder="3977" class="w-full h-10 rounded-xl bg-black/60 border border-white/10 px-3 text-[12.5px] text-white focus:outline-none focus:border-iosBlue" />
+        </div>
+        <div class="flex flex-col gap-1">
+          <label for="inpMaxSpeed" class="text-[11px] font-medium text-zinc-400">Max Limit (km/h)</label>
+          <input id="inpMaxSpeed" type="number" min="30" max="160" step="5" value="80" class="w-full h-10 rounded-xl bg-black/60 border border-white/10 px-3 text-[12.5px] text-white focus:outline-none focus:border-iosBlue" />
+        </div>
+      </div>
+
+      <div class="flex flex-col gap-1">
+        <label for="inpPoll" class="text-[11px] font-medium text-zinc-400">Polling Interval</label>
+        <select id="inpPoll" class="w-full h-10 rounded-xl bg-black/60 border border-white/10 px-3 text-[12.5px] text-white focus:outline-none focus:border-iosBlue">
+          <option value="10000">Every 10 seconds (Live)</option>
+          <option value="20000">Every 20 seconds (Balanced)</option>
+          <option value="30000">Every 30 seconds (Low Data)</option>
         </select>
       </div>
     </div>
-    <label class="toggle-row">
-      <span>Engine Start / Stop Alerts</span>
-      <input id="chkEngAlert" type="checkbox" checked />
-    </label>
-    <label class="toggle-row">
-      <span>Speed Limit Exceeded Alerts</span>
-      <input id="chkSpeedAlert" type="checkbox" checked />
-    </label>
-    <label class="toggle-row">
-      <span>Alert Sound &amp; Vibration</span>
-      <input id="chkSoundAlert" type="checkbox" checked />
-    </label>
-    <div class="modal-actions">
-      <button class="btn" id="btnTestAlert">Test Alert</button>
-      <button class="btn" id="btnLoadDemo">Demo</button>
-      <button class="btn" id="btnCloseModal">Cancel</button>
-      <button class="btn active" id="btnSaveSettings">Save &amp; Connect</button>
+
+    <div class="rounded-2xl bg-black/40 border border-white/[0.07] divide-y divide-white/[0.07]">
+      <div class="px-3.5 py-2.5 flex items-center justify-between">
+        <span class="text-[12.5px] font-medium text-zinc-200">Engine Start / Stop Alerts</span>
+        <label class="ios-switch"><input id="chkEngAlert" type="checkbox" checked /><span class="ios-slider"></span></label>
+      </div>
+      <div class="px-3.5 py-2.5 flex items-center justify-between">
+        <span class="text-[12.5px] font-medium text-zinc-200">Speed Limit Alerts</span>
+        <label class="ios-switch"><input id="chkSpeedAlert" type="checkbox" checked /><span class="ios-slider"></span></label>
+      </div>
+      <div class="px-3.5 py-2.5 flex items-center justify-between">
+        <span class="text-[12.5px] font-medium text-zinc-200">Sound &amp; Haptics</span>
+        <label class="ios-switch"><input id="chkSoundAlert" type="checkbox" checked /><span class="ios-slider"></span></label>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+      <div class="flex gap-2">
+        <button id="btnTestAlert" class="px-3 h-9 rounded-full bg-white/[0.08] text-[12px] font-medium text-zinc-200">Test</button>
+        <button id="btnLoadDemo" class="px-3 h-9 rounded-full bg-white/[0.08] text-[12px] font-medium text-zinc-200">Demo</button>
+      </div>
+      <button id="btnSaveSettings" class="px-5 h-9 rounded-full bg-iosBlue text-white text-[12.5px] font-semibold">Save</button>
     </div>
   </div>
 </div>
 
-<!-- DETAILED TRIP REPORT MODAL -->
-<div class="modal-backdrop" id="reportModal">
-  <div class="report-modal">
-    <div class="report-header">
+<!-- ==================== DETAILED TRIP REPORT MODAL ==================== -->
+<div id="reportModal" class="hidden fixed inset-0 z-[3000] bg-black/70 backdrop-blur-md items-center justify-center p-4">
+  <div class="w-full max-w-lg max-h-[88dvh] overflow-y-auto subtle-scroll rounded-[24px] bg-[#16161A] border border-white/10 p-5 flex flex-col gap-4 shadow-2xl">
+    <div class="flex items-center justify-between">
       <div>
-        <h2>Trip Report</h2>
-        <div class="hint" id="repSubtitle">Summary &amp; speed limit violations</div>
+        <h2 class="text-[16px] font-bold tracking-tight text-white">Trip Report</h2>
+        <div id="repSubtitle" class="text-[11px] text-zinc-400 mt-0.5">Summary &amp; speed violations</div>
       </div>
-      <button class="icon-btn" id="btnCloseReport" aria-label="Close">✕</button>
+      <button id="btnCloseReport" aria-label="Close" class="w-7 h-7 rounded-full bg-white/10 text-zinc-300 text-xs flex items-center justify-center">✕</button>
     </div>
 
-    <div class="report-grid">
-      <div class="metric-card"><div class="metric-k">Actual Run</div><div class="metric-v accent" id="repDist">-- km</div><div class="metric-s" id="repSpan">--</div></div>
-      <div class="metric-card"><div class="metric-k">Drive / Idle</div><div class="metric-v green" id="repDriveTime">--</div><div class="metric-s" id="repIdleTime">Idle --</div></div>
-      <div class="metric-card"><div class="metric-k">Max / Avg Spd</div><div class="metric-v amber" id="repMaxSpd">-- km/h</div><div class="metric-s" id="repAvgSpd">Avg -- km/h</div></div>
-      <div class="metric-card" id="repOsCard"><div class="metric-k">Violations</div><div class="metric-v" style="color:#F87171" id="repOsCount">0 times</div><div class="metric-s" id="repOsPeak">Peak +0 km/h</div></div>
-      <div class="metric-card"><div class="metric-k">OBD Max RPM</div><div class="metric-v" id="repMaxRpm">No OBD</div><div class="metric-s" id="repMaxCool">Coolant --</div></div>
-      <div class="metric-card"><div class="metric-k">Avg Mileage</div><div class="metric-v green" id="repAvgKmpl">No OBD</div><div class="metric-s" id="repPtsCount">0 clean pts</div></div>
+    <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+      <div class="rounded-2xl bg-white/[0.04] border border-white/[0.06] p-3"><div class="text-[10.5px] text-zinc-400">Actual Run</div><div id="repDist" class="text-[16px] font-bold text-white tabular-nums mt-0.5">-- km</div><div id="repSpan" class="text-[10px] text-zinc-500 mt-0.5">--</div></div>
+      <div class="rounded-2xl bg-white/[0.04] border border-white/[0.06] p-3"><div class="text-[10.5px] text-zinc-400">Drive Time</div><div id="repDriveTime" class="text-[16px] font-bold text-iosGreen tabular-nums mt-0.5">--</div><div id="repIdleTime" class="text-[10px] text-zinc-500 mt-0.5">Idle --</div></div>
+      <div class="rounded-2xl bg-white/[0.04] border border-white/[0.06] p-3"><div class="text-[10.5px] text-zinc-400">Max Speed</div><div id="repMaxSpd" class="text-[16px] font-bold text-white tabular-nums mt-0.5">-- km/h</div><div id="repAvgSpd" class="text-[10px] text-zinc-500 mt-0.5">Avg -- km/h</div></div>
+      <div class="rounded-2xl bg-white/[0.04] border border-white/[0.06] p-3"><div class="text-[10.5px] text-zinc-400">Violations</div><div id="repOsCount" class="text-[16px] font-bold text-iosRed tabular-nums mt-0.5">0</div><div id="repOsPeak" class="text-[10px] text-zinc-500 mt-0.5">Peak +0 km/h</div></div>
+      <div class="rounded-2xl bg-white/[0.04] border border-white/[0.06] p-3"><div class="text-[10.5px] text-zinc-400">Max RPM</div><div id="repMaxRpm" class="text-[16px] font-bold text-white tabular-nums mt-0.5">No OBD</div><div id="repMaxCool" class="text-[10px] text-zinc-500 mt-0.5">Coolant --</div></div>
+      <div class="rounded-2xl bg-white/[0.04] border border-white/[0.06] p-3"><div class="text-[10.5px] text-zinc-400">Avg Economy</div><div id="repAvgKmpl" class="text-[16px] font-bold text-iosGreen tabular-nums mt-0.5">No OBD</div><div id="repPtsCount" class="text-[10px] text-zinc-500 mt-0.5">0 pts</div></div>
     </div>
 
     <div>
-      <div class="section-hdr" style="margin-bottom:6px">
+      <div class="flex items-center justify-between text-[11px] font-semibold text-zinc-400 mb-2">
         <span>Violation Spots</span>
-        <span id="repOsDur" style="color:#F87171">0s over limit</span>
+        <span id="repOsDur" class="text-iosRed">0s over limit</span>
       </div>
-      <div class="os-list" id="repOsList">
-        <div class="empty-state">No speed limit violations recorded for this period.</div>
+      <div id="repOsList" class="flex flex-col gap-2 max-h-[210px] overflow-y-auto subtle-scroll">
+        <div class="rounded-2xl bg-white/[0.03] border border-white/[0.06] py-6 text-center text-[11.5px] text-zinc-500">No speed limit violations recorded.</div>
       </div>
     </div>
 
-    <div class="modal-actions">
-      <button class="btn" id="btnExportCsv">Export CSV</button>
-      <button class="btn active" id="btnCloseReport2">Done</button>
+    <div class="flex items-center justify-end gap-2 pt-1">
+      <button id="btnExportCsv" class="px-4 h-9 rounded-full bg-white/[0.08] text-[12px] font-semibold text-white">Export CSV</button>
+      <button id="btnCloseReport2" class="px-5 h-9 rounded-full bg-iosBlue text-white text-[12px] font-semibold">Done</button>
     </div>
   </div>
 </div>
 
-<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
+  // ==================== PERSISTENT STATE ====================
   const LS_URL       = "brio_tracker_url";
   const LS_KEY       = "brio_tracker_key";
   const LS_POLL      = "brio_tracker_poll";
@@ -1174,12 +674,13 @@
   let nightRedOn   = localStorage.getItem(LS_NIGHT_RED) === "1";
 
   let alertLog = [];
-  try { alertLog = JSON.parse(localStorage.getItem(LS_ALERTS) || "[]"); } catch (e) { alertLog = []; }
+  try { alertLog = JSON.parse(localStorage.getItem(LS_ALERTS) || "[]"); } catch (_) { alertLog = []; }
   let osmGridCache = {};
-  try { osmGridCache = JSON.parse(localStorage.getItem(LS_OSM_GRID) || "{}"); } catch (e) { osmGridCache = {}; }
+  try { osmGridCache = JSON.parse(localStorage.getItem(LS_OSM_GRID) || "{}"); } catch (_) { osmGridCache = {}; }
 
   let pollTimer = null;
   let demoMode = false;
+  let selectedDay = "ALL";
   let lastSeenTs = 0;
   let prevEngineState = null;
   let lastOverspeedNotifyMs = 0;
@@ -1188,76 +689,188 @@
   let toastTimer = null;
 
   let allPoints = [];
+  let currentCleanPts = [];
   let latestPoint = null;
   let lastTripReport = null;
 
+  // Map & Camera State
   let is3dCamera = true;
   let showRouteMode = false;
   let followCar = true;
   let snapRoadEnabled = false;
   let lastSnapKey = "";
   let snappedCoordsLngLat = null;
-  let styleIndex = 0; // 0: Dark Vector, 1: Street Vector, 2: Satellite Raster
+  let styleIndex = 0;
   let mapReady = false;
   let carMarker = null;
   let carMarkerEl = null;
-  let carPuckEl = null;
 
+  // 60 FPS Smooth Marker Interpolation (Shortest-Arc Heading + Position)
+  const animState = {
+    curLon: 88.3270, curLat: 22.7912, curHdg: 0,
+    tgtLon: 88.3270, tgtLat: 22.7912, tgtHdg: 0,
+    initialized: false
+  };
+
+  // Trip Replay State
+  let replayActive = false;
+  let replayPlaying = false;
+  let replayIdx = 0;
+  let replaySpeedMult = 2;
+  let replayTimer = null;
+
+  let speedChart = null;
   const el = id => document.getElementById(id);
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   if (isIOS) el("lblNavigateNative").textContent = "Apple Maps";
 
-  // ---------------- NATIVE PHONE MAPS HANDOFF (Option 3) ----------------
+  // ==================== MODAL HELPERS ====================
+  function openModal(id) { el(id).classList.remove("hidden"); el(id).classList.add("flex"); }
+  function closeModal(id) { el(id).classList.add("hidden"); el(id).classList.remove("flex"); }
+
+  // ==================== TOAST & AUDIO ====================
+  function playAlertTone(isUrgent) {
+    if (!soundAlertOn) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      (isUrgent ? [880, 1175, 880] : [523, 659]).forEach((f, idx) => {
+        const osc = ctx.createOscillator(), gain = ctx.createGain();
+        osc.type = isUrgent ? "triangle" : "sine";
+        osc.frequency.value = f;
+        gain.gain.setValueAtTime(0.14, ctx.currentTime + idx * 0.14);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.14 + 0.13);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(ctx.currentTime + idx * 0.14);
+        osc.stop(ctx.currentTime + idx * 0.14 + 0.14);
+      });
+    } catch (_) {}
+    try { if (navigator.vibrate) navigator.vibrate(isUrgent ? [150, 70, 150] : [80]); } catch (_) {}
+  }
+
+  function showToast(title, body, isUrgent) {
+    const t = el("alertToast");
+    el("alertToastTitle").textContent = title;
+    el("alertToastBody").textContent = body;
+    el("toastDot").className = "w-2.5 h-2.5 rounded-full shrink-0 " + (isUrgent ? "bg-iosRed" : "bg-iosGreen");
+    t.classList.remove("opacity-0", "pointer-events-none", "-translate-y-4");
+    t.classList.add("opacity-100", "pointer-events-auto", "translate-y-0");
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      t.classList.add("opacity-0", "pointer-events-none", "-translate-y-4");
+      t.classList.remove("opacity-100", "pointer-events-auto", "translate-y-0");
+    }, 4800);
+  }
+  el("btnCloseToast").addEventListener("click", () => {
+    const t = el("alertToast");
+    t.classList.add("opacity-0", "pointer-events-none", "-translate-y-4");
+    t.classList.remove("opacity-100", "pointer-events-auto", "translate-y-0");
+  });
+
+  // ==================== NATIVE PHONE MAPS HANDOFF ====================
   function openNativeMaps() {
-    if (!latestPoint) return alert("Waiting for vehicle location first.");
-    const lat = latestPoint.lat.toFixed(6);
-    const lon = latestPoint.lon.toFixed(6);
+    if (!latestPoint) { showToast("Location Unavailable", "Waiting for a GPS fix.", false); return; }
+    const lat = latestPoint.lat.toFixed(6), lon = latestPoint.lon.toFixed(6);
     const label = encodeURIComponent("Honda Brio i-VTEC");
-    if (isIOS) {
-      window.location.href = `maps://?q=${label}&ll=${lat},${lon}&daddr=${lat},${lon}`;
-    } else if (/Android/i.test(navigator.userAgent)) {
-      window.location.href = `geo:${lat},${lon}?q=${lat},${lon}(${label})`;
-    } else {
-      window.open(`https://www.google.com/maps/search/?api=1&query=${lat},${lon}`, "_blank");
-    }
+    if (isIOS) window.location.href = `maps://?q=${label}&ll=${lat},${lon}&daddr=${lat},${lon}`;
+    else if (/Android/i.test(navigator.userAgent)) window.location.href = `geo:${lat},${lon}?q=${lat},${lon}(${label})`;
+    else window.open(`https://www.google.com/maps/search/?api=1&query=${lat},${lon}`, "_blank");
   }
   function openGoogleMaps() {
-    if (!latestPoint) return alert("Waiting for vehicle location first.");
+    if (!latestPoint) { showToast("Location Unavailable", "Waiting for a GPS fix.", false); return; }
     window.open(`https://www.google.com/maps/search/?api=1&query=${latestPoint.lat.toFixed(6)},${latestPoint.lon.toFixed(6)}`, "_blank");
   }
   el("btnNavigateNative").addEventListener("click", openNativeMaps);
-  el("btnNativeMapFab").addEventListener("click", openNativeMaps);
   el("btnGoogleMapsAlt").addEventListener("click", openGoogleMaps);
 
-  // ---------------- DESKTOP CLOCK & NIGHT RED ----------------
-  function updateClock() {
-    el("desktopClock").textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  }
-  updateClock();
-  setInterval(updateClock, 15000);
-
+  // ==================== NIGHT RED ====================
   function applyNightRed() {
     document.body.classList.toggle("night-red", nightRedOn);
-    el("btnNightRed").classList.toggle("active-red", nightRedOn);
+    el("chkNightRed").checked = nightRedOn;
   }
   applyNightRed();
-  el("btnNightRed").addEventListener("click", () => {
-    nightRedOn = !nightRedOn;
+  el("chkNightRed").addEventListener("change", e => {
+    nightRedOn = e.target.checked;
     localStorage.setItem(LS_NIGHT_RED, nightRedOn ? "1" : "0");
     applyNightRed();
   });
 
-  // ---------------- MOBILE SHEET HANDLE ----------------
-  let sheetState = 0; // 0 normal, 1 expanded, 2 compact
-  el("sheetHandle").addEventListener("click", () => {
-    sheetState = (sheetState + 1) % 3;
-    const p = el("sheetPanel");
-    p.classList.toggle("sheet-expanded", sheetState === 1);
-    p.classList.toggle("sheet-compact", sheetState === 2);
-    setTimeout(() => map.resize(), 270);
+  // ==================== SWIPEABLE iOS BOTTOM SHEET (MOBILE) ====================
+  const inspector = el("inspectorPanel");
+  const sheetHandle = el("sheetHandle");
+  let sheetSnap = "half"; // "peek" | "half" | "full"
+
+  function applyMapPadding() {
+    if (!mapReady) return;
+    const isDesktop = window.innerWidth >= 768;
+    if (isDesktop) {
+      map.setPadding({ left: 396, right: 56, top: 24, bottom: 24 });
+    } else {
+      const h = inspector.getBoundingClientRect().height || 300;
+      map.setPadding({ left: 12, right: 52, top: 76, bottom: Math.min(window.innerHeight * 0.65, h + 12) });
+    }
+  }
+
+  function setSheetSnap(snap) {
+    if (window.innerWidth >= 768) return;
+    sheetSnap = snap;
+    inspector.style.height = snap === "peek" ? "164px" : (snap === "full" ? "82dvh" : "44dvh");
+    setTimeout(applyMapPadding, 350);
+  }
+
+  let dragStartY = 0, dragStartH = 0, isDraggingSheet = false;
+  sheetHandle.addEventListener("touchstart", e => {
+    if (window.innerWidth >= 768) return;
+    isDraggingSheet = true;
+    dragStartY = e.touches[0].clientY;
+    dragStartH = inspector.getBoundingClientRect().height;
+    inspector.classList.add("dragging");
+  }, { passive: true });
+
+  sheetHandle.addEventListener("touchmove", e => {
+    if (!isDraggingSheet) return;
+    const delta = dragStartY - e.touches[0].clientY;
+    const nextH = Math.max(130, Math.min(window.innerHeight * 0.85, dragStartH + delta));
+    inspector.style.height = `${nextH}px`;
+  }, { passive: true });
+
+  sheetHandle.addEventListener("touchend", () => {
+    if (!isDraggingSheet) return;
+    isDraggingSheet = false;
+    inspector.classList.remove("dragging");
+    const h = inspector.getBoundingClientRect().height;
+    const ratio = h / window.innerHeight;
+    if (ratio < 0.28) setSheetSnap("peek");
+    else if (ratio > 0.62) setSheetSnap("full");
+    else setSheetSnap("half");
   });
 
-  // ---------------- MAPLIBRE GL JS TRUE 3D VECTOR MAP (Option 1) ----------------
+  sheetHandle.addEventListener("click", () => {
+    if (window.innerWidth >= 768) return;
+    setSheetSnap(sheetSnap === "half" ? "full" : (sheetSnap === "full" ? "peek" : "half"));
+  });
+
+  // ==================== iOS SEGMENTED CONTROL TABS ====================
+  document.querySelectorAll(".seg-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".seg-btn").forEach(b => {
+        b.classList.remove("text-white", "bg-white/[0.14]", "shadow-sm", "font-semibold");
+        b.classList.add("text-zinc-400", "font-medium");
+      });
+      btn.classList.add("text-white", "bg-white/[0.14]", "shadow-sm", "font-semibold");
+      btn.classList.remove("text-zinc-400", "font-medium");
+
+      document.querySelectorAll(".tab-pane").forEach(p => { p.classList.add("hidden"); p.classList.remove("flex"); });
+      const target = el(btn.dataset.tab);
+      if (target) { target.classList.remove("hidden"); target.classList.add("flex"); }
+
+      if (btn.dataset.tab === "paneAlerts") { unreadAlertCount = 0; updateAlertBadge(); }
+      if (btn.dataset.tab === "paneChart" && speedChart) { setTimeout(() => speedChart.resize(), 40); }
+    });
+  });
+
+  // ==================== MAPLIBRE GL JS 3D VECTOR MAP ====================
   const MAP_STYLES = [
     "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
     "https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json",
@@ -1286,7 +899,10 @@
     maxPitch: 68
   });
 
-  window.addEventListener("resize", () => setTimeout(() => map.resize(), 150));
+  window.addEventListener("resize", () => {
+    if (window.innerWidth >= 768) inspector.style.height = "";
+    setTimeout(() => { map.resize(); applyMapPadding(); if (speedChart) speedChart.resize(); }, 150);
+  });
 
   function ensureRouteLayers() {
     if (!map.getSource("brio-route")) {
@@ -1296,7 +912,7 @@
         type: "line",
         source: "brio-route",
         layout: { "line-join": "round", "line-cap": "round" },
-        paint: { "line-color": "#38BDF8", "line-width": 8, "line-opacity": 0.22 }
+        paint: { "line-color": "#0A84FF", "line-width": 10, "line-opacity": 0.22 }
       });
       map.addLayer({
         id: "brio-route-line",
@@ -1304,9 +920,9 @@
         source: "brio-route",
         layout: { "line-join": "round", "line-cap": "round" },
         paint: {
-          "line-color": ["coalesce", ["get", "color"], "#38BDF8"],
-          "line-width": 4,
-          "line-opacity": 0.92
+          "line-color": ["coalesce", ["get", "color"], "#0A84FF"],
+          "line-width": 4.2,
+          "line-opacity": 0.95
         }
       });
     }
@@ -1318,11 +934,7 @@
         type: "line",
         source: "brio-violations",
         layout: { "line-join": "round", "line-cap": "round" },
-        paint: {
-          "line-color": ["get", "color"],
-          "line-width": 6,
-          "line-opacity": 0.96
-        }
+        paint: { "line-color": ["get", "color"], "line-width": 6, "line-opacity": 0.96 }
       });
       map.on("click", "brio-violations-line", e => {
         if (!e.features || !e.features.length) return;
@@ -1340,47 +952,47 @@
   map.on("style.load", () => {
     mapReady = true;
     ensureRouteLayers();
+    applyMapPadding();
     if (allPoints.length || latestPoint) render();
   });
 
   map.on("dragstart", () => {
-    if (followCar) {
-      followCar = false;
-      el("btnFollow").classList.remove("active");
-    }
+    if (followCar) { followCar = false; syncMapButtons(); }
   });
+
+  function syncMapButtons() {
+    el("lblPitchMode").textContent = is3dCamera ? "3D" : "2D";
+    el("btnPitchMode").classList.toggle("text-iosBlue", is3dCamera);
+    el("btnPitchMode").classList.toggle("text-zinc-300", !is3dCamera);
+    el("btnFollow").classList.toggle("text-iosBlue", followCar);
+    el("btnFollow").classList.toggle("text-zinc-300", !followCar);
+    el("btnRouteToggle").classList.toggle("text-iosBlue", showRouteMode);
+    el("btnRouteToggle").classList.toggle("text-zinc-300", !showRouteMode);
+  }
 
   el("btnPitchMode").addEventListener("click", () => {
     is3dCamera = !is3dCamera;
-    el("btnPitchMode").classList.toggle("active", is3dCamera);
-    el("lblPitchMode").textContent = is3dCamera ? "3D" : "2D";
-    const hdg = (latestPoint && is3dCamera && !showRouteMode) ? (Number(latestPoint.hdg) || 0) : 0;
+    syncMapButtons();
+    const hdg = (is3dCamera && followCar && !showRouteMode) ? animState.tgtHdg : 0;
     map.easeTo({ pitch: is3dCamera ? 56 : 0, bearing: hdg, duration: 550 });
   });
 
   el("btnRouteToggle").addEventListener("click", () => {
     showRouteMode = !showRouteMode;
-    el("btnRouteToggle").classList.toggle("active", showRouteMode);
-    if (showRouteMode) {
-      followCar = false;
-      el("btnFollow").classList.remove("active");
-    } else {
-      followCar = true;
-      el("btnFollow").classList.add("active");
-    }
+    followCar = !showRouteMode;
+    syncMapButtons();
     render(true);
   });
 
   el("btnFollow").addEventListener("click", () => {
     followCar = !followCar;
-    el("btnFollow").classList.toggle("active", followCar);
+    syncMapButtons();
     if (followCar && latestPoint) {
-      const hdg = is3dCamera ? (Number(latestPoint.hdg) || 0) : 0;
       map.easeTo({
-        center: [latestPoint.lon, latestPoint.lat],
+        center: [animState.tgtLon, animState.tgtLat],
         zoom: Math.max(map.getZoom(), 15.5),
         pitch: is3dCamera ? 56 : 0,
-        bearing: hdg,
+        bearing: is3dCamera ? animState.tgtHdg : 0,
         duration: 600
       });
     }
@@ -1390,65 +1002,261 @@
     styleIndex = (styleIndex + 1) % MAP_STYLES.length;
     mapReady = false;
     map.setStyle(MAP_STYLES[styleIndex]);
-    const names = ["Dark Vector", "Street Vector", "Satellite"];
-    showToast("Map Style", names[styleIndex], false);
-  });
-
-  // ---------------- TABS & KEYBOARD SHORTCUTS ----------------
-  document.querySelectorAll(".tab-btn").forEach(btn => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
-      document.querySelectorAll(".tab-pane").forEach(p => p.classList.remove("active"));
-      btn.classList.add("active");
-      const target = el(btn.dataset.tab);
-      if (target) target.classList.add("active");
-      if (btn.dataset.tab === "paneAlerts") { unreadAlertCount = 0; updateAlertBadge(); }
-    });
+    showToast("Map Style", ["Dark Vector", "Street Vector", "Satellite"][styleIndex], false);
   });
 
   window.addEventListener("keydown", e => {
     if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "SELECT")) return;
     if (e.key === "r" || e.key === "R") { demoMode ? loadDemoData() : fetchLive(); }
     else if (e.key === "f" || e.key === "F") { el("btnFollow").click(); }
+    else if (e.key === "t" || e.key === "T") { el("btnRouteToggle").click(); }
     else if (e.key === "3") { el("btnPitchMode").click(); }
   });
 
-  // ---------------- NOTIFICATIONS & ALERTS ----------------
-  function playAlertTone(isUrgent) {
-    if (!soundAlertOn) return;
-    try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-      const ctx = new AudioCtx();
-      const freqs = isUrgent ? [880, 1175, 880] : [523, 659];
-      freqs.forEach((f, idx) => {
-        const osc = ctx.createOscillator(), gain = ctx.createGain();
-        osc.type = isUrgent ? "triangle" : "sine";
-        osc.frequency.value = f;
-        gain.gain.setValueAtTime(0.16, ctx.currentTime + idx * 0.14);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.14 + 0.13);
-        osc.connect(gain); gain.connect(ctx.destination);
-        osc.start(ctx.currentTime + idx * 0.14); osc.stop(ctx.currentTime + idx * 0.14 + 0.14);
+  // ==================== 60 FPS SMOOTH POINTER & TRACK HEADING ====================
+  function shortestAngleDelta(fromDeg, toDeg) { return ((toDeg - fromDeg + 540) % 360) - 180; }
+  function compassLabel(deg) {
+    const dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+    return dirs[Math.round(((deg % 360) + 360) % 360 / 45) % 8];
+  }
+
+  function computeTrackHeading(pts, fallbackPt) {
+    if (pts && pts.length >= 2) {
+      const end = pts[pts.length - 1];
+      for (let i = pts.length - 2; i >= 0; i--) {
+        const prev = pts[i];
+        if (haversineM(prev.lat, prev.lon, end.lat, end.lon) >= 10) {
+          const p1 = prev.lat * Math.PI / 180, p2 = end.lat * Math.PI / 180;
+          const dl = (end.lon - prev.lon) * Math.PI / 180;
+          const y = Math.sin(dl) * Math.cos(p2);
+          const x = Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl);
+          return ((Math.atan2(y, x) * 180 / Math.PI) + 360) % 360;
+        }
+      }
+    }
+    return Number(fallbackPt && fallbackPt.hdg) || 0;
+  }
+
+  function ensureCarMarker(lngLat) {
+    if (!carMarker) {
+      carMarkerEl = document.createElement("div");
+      carMarkerEl.className = "nav-marker";
+      carMarkerEl.innerHTML = `<div class="nav-halo"></div><div class="nav-puck"><svg viewBox="0 0 24 24"><path d="M12 2L4.5 20.3l.7.7L12 18l6.8 3 .7-.7z"/></svg></div>`;
+      carMarker = new maplibregl.Marker({
+        element: carMarkerEl,
+        anchor: "center",
+        rotationAlignment: "map",
+        pitchAlignment: "map"
+      }).setLngLat(lngLat).addTo(map);
+    }
+  }
+
+  function setMarkerTarget(lon, lat, hdg, instant) {
+    animState.tgtLon = lon;
+    animState.tgtLat = lat;
+    animState.tgtHdg = ((hdg % 360) + 360) % 360;
+    if (!animState.initialized || instant) {
+      animState.curLon = lon; animState.curLat = lat; animState.curHdg = animState.tgtHdg;
+      animState.initialized = true;
+      ensureCarMarker([lon, lat]);
+      carMarker.setLngLat([lon, lat]);
+      carMarker.setRotation(animState.curHdg);
+    }
+    el("deskHeading").textContent = `${Math.round(animState.tgtHdg)}° ${compassLabel(animState.tgtHdg)}`;
+  }
+
+  function smoothMarkerLoop() {
+    if (carMarker && animState.initialized) {
+      const dLon = animState.tgtLon - animState.curLon;
+      const dLat = animState.tgtLat - animState.curLat;
+      const dHdg = shortestAngleDelta(animState.curHdg, animState.tgtHdg);
+      if (Math.abs(dLon) > 1e-7 || Math.abs(dLat) > 1e-7 || Math.abs(dHdg) > 0.15) {
+        animState.curLon += dLon * 0.14;
+        animState.curLat += dLat * 0.14;
+        animState.curHdg = (animState.curHdg + dHdg * 0.18 + 360) % 360;
+        carMarker.setLngLat([animState.curLon, animState.curLat]);
+        carMarker.setRotation(animState.curHdg);
+      }
+    }
+    requestAnimationFrame(smoothMarkerLoop);
+  }
+  requestAnimationFrame(smoothMarkerLoop);
+
+  // ==================== TRADING-STYLE INTERACTIVE SPEED CHART ====================
+  function updateSpeedChart(pts) {
+    const canvas = el("speedChart");
+    if (!canvas || typeof Chart === "undefined") return;
+
+    const step = Math.max(1, Math.ceil(pts.length / 64));
+    const sampled = [];
+    for (let i = 0; i < pts.length; i += step) sampled.push(pts[i]);
+    if (pts.length > 0 && sampled[sampled.length - 1] !== pts[pts.length - 1]) sampled.push(pts[pts.length - 1]);
+
+    const labels = sampled.map(p => new Date(p.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
+    const spds = sampled.map(p => Math.round(Number(p.spd) || 0));
+    const lims = sampled.map(p => resolveSpeedZone(p).lim);
+
+    const maxSpd = spds.length ? Math.max(...spds) : 0;
+    const moving = spds.filter(s => s >= 4);
+    const avgSpd = moving.length ? Math.round(moving.reduce((a, b) => a + b, 0) / moving.length) : 0;
+    el("chartPeakSpd").textContent = spds.length ? `${maxSpd} km/h` : "-- km/h";
+    el("chartAvgDelta").textContent = spds.length ? `Avg ${avgSpd} km/h` : "Avg --";
+
+    if (!speedChart) {
+      const ctx = canvas.getContext("2d");
+      const grad = ctx.createLinearGradient(0, 0, 0, 165);
+      grad.addColorStop(0, "rgba(10, 132, 255, 0.28)");
+      grad.addColorStop(1, "rgba(10, 132, 255, 0.0)");
+
+      speedChart = new Chart(ctx, {
+        type: "line",
+        data: {
+          labels,
+          datasets: [
+            {
+              label: "Speed",
+              data: spds,
+              borderColor: "#0A84FF",
+              backgroundColor: grad,
+              borderWidth: 2,
+              pointRadius: 0,
+              pointHoverRadius: 4.5,
+              pointHoverBackgroundColor: "#FFFFFF",
+              fill: true,
+              tension: 0.35
+            },
+            {
+              label: "Limit",
+              data: lims,
+              borderColor: "rgba(255, 69, 58, 0.65)",
+              borderDash: [4, 4],
+              borderWidth: 1.4,
+              pointRadius: 0,
+              fill: false,
+              stepped: true
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: "index", intersect: false },
+          onClick: (_, elements) => {
+            if (!elements || !elements.length) return;
+            const pt = sampled[elements[0].index];
+            if (pt) {
+              followCar = false; syncMapButtons();
+              map.flyTo({ center: [pt.lon, pt.lat], zoom: 16, duration: 750 });
+              new maplibregl.Popup({ offset: 12 })
+                .setLngLat([pt.lon, pt.lat])
+                .setHTML(`<b>${Math.round(pt.spd)} km/h</b> · ${new Date(pt.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`)
+                .addTo(map);
+            }
+          },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: "rgba(22, 22, 26, 0.96)",
+              borderColor: "rgba(255, 255, 255, 0.12)",
+              borderWidth: 1,
+              padding: 8,
+              titleFont: { size: 10, weight: "600" },
+              bodyFont: { size: 11.5, weight: "600" }
+            }
+          },
+          scales: {
+            x: { ticks: { color: "#71717A", font: { size: 9.5 }, maxTicksLimit: 5 }, grid: { display: false }, border: { display: false } },
+            y: { beginAtZero: true, suggestedMax: 100, ticks: { color: "#71717A", font: { size: 9.5 }, stepSize: 40 }, grid: { color: "rgba(255, 255, 255, 0.05)" }, border: { display: false } }
+          }
+        }
       });
-    } catch (e) {}
-    try { if (navigator.vibrate) navigator.vibrate(isUrgent ? [160, 70, 160] : [100]); } catch (e) {}
+    } else {
+      speedChart.data.labels = labels;
+      speedChart.data.datasets[0].data = spds;
+      speedChart.data.datasets[1].data = lims;
+      speedChart.update("none");
+    }
   }
 
-  function showToast(title, body, isUrgent) {
-    const t = el("alertToast");
-    el("alertToastTitle").textContent = title;
-    el("alertToastBody").textContent = body;
-    t.classList.toggle("info", !isUrgent);
-    t.classList.add("show");
-    if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => t.classList.remove("show"), 5500);
+  // ==================== INTERACTIVE TRIP REPLAY ====================
+  function stopReplay() {
+    replayActive = false; replayPlaying = false;
+    if (replayTimer) { clearInterval(replayTimer); replayTimer = null; }
+    el("replayBar").classList.add("hidden");
+    el("replayBar").classList.remove("flex");
+    render();
   }
-  el("btnCloseToast").addEventListener("click", () => el("alertToast").classList.remove("show"));
 
+  function applyReplayFrame(idx) {
+    if (!currentCleanPts.length) return;
+    replayIdx = Math.max(0, Math.min(currentCleanPts.length - 1, idx));
+    const pt = currentCleanPts[replayIdx];
+    const slice = currentCleanPts.slice(0, replayIdx + 1);
+    const hdg = computeTrackHeading(slice, pt);
+    const spd = Math.round(Number(pt.spd) || 0);
+    const zInfo = resolveSpeedZone(pt);
+    const isOver = spd > zInfo.lim;
+
+    el("replaySlider").value = String(replayIdx);
+    el("replayTimeLbl").textContent = new Date(pt.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    el("replaySpdLbl").textContent = `${spd} km/h · Lim ${zInfo.lim}`;
+
+    updateSpeedDisplays(spd, pt.gear || "N", zInfo.lim, zInfo.source, zInfo.zone || "Replay Track", isOver);
+    setMarkerTarget(pt.lon, pt.lat, hdg, false);
+    if (carMarkerEl) {
+      carMarkerEl.classList.toggle("overspeed", isOver);
+      carMarkerEl.classList.remove("parked");
+    }
+    map.easeTo({
+      center: [pt.lon, pt.lat],
+      pitch: is3dCamera ? 56 : 0,
+      bearing: is3dCamera ? hdg : 0,
+      duration: Math.max(180, Math.round(420 / replaySpeedMult))
+    });
+  }
+
+  function toggleReplayPlay() {
+    if (!currentCleanPts.length) return;
+    replayPlaying = !replayPlaying;
+    el("icoReplayPlay").innerHTML = replayPlaying
+      ? '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>'
+      : '<polygon points="6 4 20 12 6 20 6 4"/>';
+    if (replayTimer) { clearInterval(replayTimer); replayTimer = null; }
+    if (replayPlaying) {
+      if (replayIdx >= currentCleanPts.length - 1) replayIdx = 0;
+      replayTimer = setInterval(() => {
+        if (replayIdx >= currentCleanPts.length - 1) { toggleReplayPlay(); return; }
+        applyReplayFrame(replayIdx + 1);
+      }, Math.round(650 / replaySpeedMult));
+    }
+  }
+
+  el("btnStartReplay").addEventListener("click", () => {
+    if (currentCleanPts.length < 2) { showToast("Replay Unavailable", "Load a live or demo route first.", false); return; }
+    replayActive = true; showRouteMode = true; followCar = false; syncMapButtons();
+    render();
+    el("replaySlider").max = String(currentCleanPts.length - 1);
+    el("replayBar").classList.remove("hidden");
+    el("replayBar").classList.add("flex");
+    if (window.innerWidth < 768) setSheetSnap("peek");
+    applyReplayFrame(0);
+    if (!replayPlaying) toggleReplayPlay();
+  });
+
+  el("btnReplayPlay").addEventListener("click", toggleReplayPlay);
+  el("btnReplayClose").addEventListener("click", stopReplay);
+  el("replaySlider").addEventListener("input", e => { if (replayPlaying) toggleReplayPlay(); applyReplayFrame(parseInt(e.target.value, 10) || 0); });
+  el("btnReplaySpeed").addEventListener("click", () => {
+    replaySpeedMult = replaySpeedMult === 1 ? 2 : (replaySpeedMult === 2 ? 4 : 1);
+    el("btnReplaySpeed").textContent = `${replaySpeedMult}x`;
+    if (replayPlaying) { toggleReplayPlay(); toggleReplayPlay(); }
+  });
+
+  // ==================== ALERTS FEED ====================
   function pushAlert(type, title, detail, ts) {
     alertLog.unshift({ type, title, detail, t: ts || Date.now() });
     if (alertLog.length > 30) alertLog = alertLog.slice(0, 30);
-    try { localStorage.setItem(LS_ALERTS, JSON.stringify(alertLog)); } catch (e) {}
+    try { localStorage.setItem(LS_ALERTS, JSON.stringify(alertLog)); } catch (_) {}
     unreadAlertCount++;
     updateAlertBadge();
     renderAlertLog();
@@ -1458,39 +1266,48 @@
     playAlertTone(isUrgent);
 
     if ("Notification" in window && Notification.permission === "granted") {
-      try { new Notification(title, { body: detail, tag: "brio-" + type, renotify: true }); } catch (e) {}
+      try { new Notification(title, { body: detail, tag: "brio-" + type, renotify: true }); } catch (_) {}
     }
   }
 
   function updateAlertBadge() {
     const b = el("alertBadge");
     b.textContent = String(unreadAlertCount);
-    b.style.display = unreadAlertCount > 0 ? "inline-block" : "none";
+    if (unreadAlertCount > 0) { b.classList.remove("hidden"); b.classList.add("inline-flex"); }
+    else { b.classList.add("hidden"); b.classList.remove("inline-flex"); }
   }
 
   function renderAlertLog() {
     const list = el("alertList");
     if (!alertLog.length) {
-      list.innerHTML = '<div class="empty-state">No alerts yet. Engine start and speed limit violations will appear here.</div>';
+      list.innerHTML = '<div class="rounded-2xl bg-white/[0.03] border border-white/[0.06] py-8 px-4 text-center text-[12px] text-zinc-500">No alerts recorded yet.</div>';
       return;
     }
     list.innerHTML = alertLog.map(a => {
-      const cls = a.type === "overspeed" ? "overspeed" : (a.type === "engine" ? "engine" : "");
-      const tm = new Date(a.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-      return `<div class="alert-item ${cls}"><div><div class="alert-item-main">${a.title}</div><div class="alert-item-sub">${a.detail}</div></div><div class="alert-item-time">${tm}</div></div>`;
+      const dotCol = a.type === "overspeed" ? "bg-iosRed" : (a.type === "engine" ? "bg-iosGreen" : "bg-iosBlue");
+      const tm = new Date(a.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      return `<div class="rounded-2xl bg-white/[0.04] border border-white/[0.06] px-3.5 py-2.5 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span class="w-2 h-2 rounded-full ${dotCol} shrink-0"></span>
+          <div class="min-w-0">
+            <div class="text-[12.5px] font-semibold text-white truncate">${a.title}</div>
+            <div class="text-[11px] text-zinc-400 truncate mt-0.5">${a.detail}</div>
+          </div>
+        </div>
+        <div class="text-[10.5px] text-zinc-500 tabular-nums shrink-0">${tm}</div>
+      </div>`;
     }).join("");
   }
 
   function syncAlertButtonUi() {
     const enabled = engAlertOn || spdAlertOn;
-    const permGranted = ("Notification" in window) && Notification.permission === "granted";
-    el("btnAlertsToggle").classList.toggle("active", enabled && permGranted);
+    const granted = ("Notification" in window) && Notification.permission === "granted";
+    el("btnAlertsToggle").classList.toggle("text-iosGreen", enabled && granted);
+    el("btnAlertsToggle").classList.toggle("text-zinc-300", !(enabled && granted));
   }
 
   el("btnAlertsToggle").addEventListener("click", async () => {
-    if ("Notification" in window && Notification.permission === "default") {
-      try { await Notification.requestPermission(); } catch (e) {}
-    }
+    if ("Notification" in window && Notification.permission === "default") { try { await Notification.requestPermission(); } catch (_) {} }
     const anyOn = engAlertOn || spdAlertOn;
     engAlertOn = !anyOn; spdAlertOn = !anyOn;
     localStorage.setItem(LS_ENGALT, engAlertOn ? "1" : "0");
@@ -1502,11 +1319,11 @@
 
   el("btnClearAlerts").addEventListener("click", () => {
     alertLog = []; unreadAlertCount = 0;
-    try { localStorage.removeItem(LS_ALERTS); } catch (e) {}
+    try { localStorage.removeItem(LS_ALERTS); } catch (_) {}
     updateAlertBadge(); renderAlertLog();
   });
 
-  // ---------------- GEO, STATE COMPENSATION & SPEED ZONES + OSM OVERPASS ----------------
+  // ==================== GEO, COMPENSATION, ZONES & OSM OVERPASS ====================
   function haversineM(lat1, lon1, lat2, lon2) {
     const R = 6371000, dLat = (lat2 - lat1) * Math.PI / 180, dLon = (lon2 - lon1) * Math.PI / 180;
     const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
@@ -1541,10 +1358,10 @@
     const hasObdRpm = pt.rpm !== null && pt.rpm !== undefined && pt.rpm >= 0;
 
     if (!demoMode && ageSec > 240) {
-      return { isLive: false, statusText: "PARKED", dotClass: "", spd: 0, gear: "P", engOn: false, engLabel: "PARKED / OFF", engSub: `Auto-parked (${ageTxt})`, spdNote: rawSpd > 0 ? `Last fix ${rawSpd} km/h (${ageTxt})` : `Parked (${ageTxt})` };
+      return { isLive: false, statusText: "PARKED", dotClass: "bg-zinc-500", spd: 0, gear: "P", engOn: false, engLabel: "Parked", engSub: `Auto-parked · ${ageTxt}`, spdNote: rawSpd > 0 ? `Last fix ${rawSpd} km/h (${ageTxt})` : `Parked (${ageTxt})` };
     }
     if (!demoMode && ageSec > 120) {
-      return { isLive: false, statusText: "NO SIGNAL", dotClass: "demo", spd: 0, gear: "N", engOn: false, engLabel: "SIGNAL LOST", engSub: `Last seen ${ageTxt}`, spdNote: `Last fix ${ageTxt}` };
+      return { isLive: false, statusText: "NO SIGNAL", dotClass: "bg-iosAmber", spd: 0, gear: "N", engOn: false, engLabel: "Signal Lost", engSub: `Last seen ${ageTxt}`, spdNote: `Last fix ${ageTxt}` };
     }
 
     let effSpd = rawSpd, effGear = rawGear;
@@ -1555,15 +1372,15 @@
     }
 
     if (hasObdRpm) {
-      if (pt.rpm > 450) return { isLive: true, statusText: "LIVE", dotClass: "live", spd: effSpd, gear: effGear, engOn: true, engLabel: "ENGINE ON", engSub: `${pt.rpm} RPM • Gear ${effGear}`, spdNote: null };
-      if (pt.rpm === 0 && effSpd < 3) return { isLive: true, statusText: "LIVE", dotClass: "live", spd: 0, gear: "N", engOn: false, engLabel: "PARKED / OFF", engSub: "0 RPM (OBD)", spdNote: null };
+      if (pt.rpm > 450) return { isLive: true, statusText: "LIVE", dotClass: "bg-iosGreen", spd: effSpd, gear: effGear, engOn: true, engLabel: "Engine Running", engSub: `${pt.rpm} RPM · Gear ${effGear}`, spdNote: null };
+      if (pt.rpm === 0 && effSpd < 3) return { isLive: true, statusText: "LIVE", dotClass: "bg-iosGreen", spd: 0, gear: "N", engOn: false, engLabel: "Parked", engSub: "0 RPM (OBD)", spdNote: null };
     }
     if (Boolean(pt.eng) || effSpd >= 5) {
-      return { isLive: true, statusText: "LIVE", dotClass: "live", spd: effSpd, gear: effGear, engOn: true, engLabel: "ENGINE ON", engSub: `Gear ${effGear} (${hasObdRpm ? "OBD" : "GPS Live"})`, spdNote: null };
+      return { isLive: true, statusText: "LIVE", dotClass: "bg-iosGreen", spd: effSpd, gear: effGear, engOn: true, engLabel: "Engine Running", engSub: `Gear ${effGear} · ${hasObdRpm ? "OBD" : "GPS Live"}`, spdNote: null };
     }
     const recentMove = (allPts || []).some(p => p.t <= pt.t && (pt.t - p.t) <= 180_000 && (Number(p.spd) || 0) >= 5);
-    if (recentMove) return { isLive: true, statusText: "LIVE", dotClass: "live", spd: 0, gear: "N", engOn: true, engLabel: "IDLING", engSub: "Brief traffic stop (GPS Hold)", spdNote: null };
-    return { isLive: true, statusText: "PARKED", dotClass: "", spd: 0, gear: "N", engOn: false, engLabel: "PARKED / OFF", engSub: "Stationary (GPS)", spdNote: null };
+    if (recentMove) return { isLive: true, statusText: "LIVE", dotClass: "bg-iosGreen", spd: 0, gear: "N", engOn: true, engLabel: "Idling", engSub: "Brief stop (GPS Hold)", spdNote: null };
+    return { isLive: true, statusText: "PARKED", dotClass: "bg-zinc-500", spd: 0, gear: "N", engOn: false, engLabel: "Parked", engSub: "Stationary (GPS)", spdNote: null };
   }
 
   const WB_ZONE_RADIUS_M = 450;
@@ -1577,11 +1394,11 @@
     { name: "SH13 Delhi Rd Chowmatha", lat: 22.7250, lon: 88.2970, lim: 40 },
     { name: "SH13 Chakundi School", lat: 22.7100, lon: 88.2980, lim: 40 },
     { name: "SH13 Par Dankuni", lat: 22.6950, lon: 88.2990, lim: 40 },
-    { name: "NH19 Bengal Beverage Approach", lat: 22.6920, lon: 88.2940, lim: 80 },
+    { name: "NH19 Bengal Beverage", lat: 22.6920, lon: 88.2940, lim: 80 },
     { name: "NH19 Dankuni Toll Plaza", lat: 22.6815, lon: 88.2995, lim: 40 },
     { name: "NH19 Nich Dankuni", lat: 22.6770, lon: 88.3020, lim: 40 },
-    { name: "NH19 Dankuni Housing More", lat: 22.6710, lon: 88.3045, lim: 40 },
-    { name: "NH19 FCI Signal Crossing", lat: 22.6650, lon: 88.3065, lim: 30 },
+    { name: "NH19 Dankuni Housing", lat: 22.6710, lon: 88.3045, lim: 40 },
+    { name: "NH19 FCI Signal", lat: 22.6650, lon: 88.3065, lim: 30 },
     { name: "NH19 Maitypara Bus Stop", lat: 22.6580, lon: 88.3080, lim: 40 },
     { name: "NH19 Maitypara ROB", lat: 22.6540, lon: 88.3090, lim: 40 },
     { name: "NH19 Serampore Crossing", lat: 22.7485, lon: 88.3160, lim: 60 },
@@ -1600,7 +1417,7 @@
     { name: "Nivedita Setu", lat: 22.6585, lon: 88.3445, lim: 60 },
     { name: "Belghoria Expressway", lat: 22.6510, lon: 88.3950, lim: 60 },
     { name: "Airport Jessore Rd", lat: 22.6425, lon: 88.4310, lim: 50 },
-    { name: "SH6 Hooghly Checkpost", lat: 22.9080, lon: 88.3890, lim: 50 },
+    { name: "SH6 Hooghly Checkpost", lat: 22.9080, lon: 88.3890, lim: 50 }
   ];
 
   function osmGridKey(lat, lon) { return `${Number(lat).toFixed(3)},${Number(lon).toFixed(3)}`; }
@@ -1611,7 +1428,7 @@
       keys.sort((a, b) => (osmGridCache[a].t || 0) - (osmGridCache[b].t || 0));
       for (let i = 0; i < keys.length - 350; i++) delete osmGridCache[keys[i]];
     }
-    try { localStorage.setItem(LS_OSM_GRID, JSON.stringify(osmGridCache)); } catch (e) {}
+    try { localStorage.setItem(LS_OSM_GRID, JSON.stringify(osmGridCache)); } catch (_) {}
     el("osmCacheStat").textContent = `OSM Cache: ${Object.keys(osmGridCache).length}`;
   }
 
@@ -1677,7 +1494,7 @@
           osmSpeedCache.limitKmh = Math.min(resolved, customMaxSpd);
           osmSpeedCache.roadName = roadNm; osmSpeedCache.source = srcTag;
           saveOsmGridEntry(pt.lat, pt.lon, osmSpeedCache.limitKmh, roadNm, srcTag);
-          if (latestPoint && latestPoint.t === pt.t) render();
+          if (latestPoint && latestPoint.t === pt.t && !replayActive) render();
         }
       }
     } catch (_) {}
@@ -1745,18 +1562,18 @@
         if ((explicitStart || (realStateFlip && spd < 15)) && (now - lastEngStartNotifyMs > 10 * 60_000)) {
           lastEngStartNotifyMs = now;
           const srcTxt = pt.src || (pt.rpm !== null ? "OBD+GPS" : "GPS");
-          const coolTxt = pt.cool !== null ? ` • Coolant ${pt.cool}°C` : "";
-          pushAlert("engine", "Honda Brio Engine Started", `Detected via ${srcTxt}${coolTxt}`, pt.t);
+          const coolTxt = pt.cool !== null ? ` · Coolant ${pt.cool}°C` : "";
+          pushAlert("engine", "Engine Started", `Detected via ${srcTxt}${coolTxt}`, pt.t);
         } else if (pt.ev === "ENG_STOP" || (prevEngineState === true && engNow === false && !isSignalGap)) {
-          pushAlert("engine", "Honda Brio Engine Stopped", `Parked at ${pt.lat.toFixed(4)}, ${pt.lon.toFixed(4)}`, pt.t);
+          pushAlert("engine", "Engine Stopped", `Parked at ${pt.lat.toFixed(4)}, ${pt.lon.toFixed(4)}`, pt.t);
         }
       }
       if (spdAlertOn && (pt.ev === "OVERSPEED" || spd > activeLim)) {
         const now = Date.now();
         if (now - lastOverspeedNotifyMs > 45_000) {
           lastOverspeedNotifyMs = now;
-          const zoneTxt = zInfo.zone ? ` • ${zInfo.zone}` : "";
-          pushAlert("overspeed", `Speed Limit Exceeded (${spd} km/h)`, `Limit ${activeLim} km/h${zoneTxt} • Gear ${pt.gear || "N"}`, pt.t);
+          const zoneTxt = zInfo.zone ? ` · ${zInfo.zone}` : "";
+          pushAlert("overspeed", `Speed Limit Exceeded (${spd} km/h)`, `Limit ${activeLim} km/h${zoneTxt}`, pt.t);
         }
       }
       lastSeenTs = pt.t;
@@ -1764,7 +1581,7 @@
     if (!isSignalGap) prevEngineState = engNow;
   }
 
-  // ---------------- ROUTE CLEANER, OSRM SNAP & REPORT ----------------
+  // ==================== ROUTE CLEANER, OSRM SNAP & DAY PILLS ====================
   function cleanRoutePoints(rawPts) {
     if (!rawPts || !rawPts.length) return { points: [], distKm: 0 };
     const cleaned = [];
@@ -1805,16 +1622,31 @@
         data.matchings.forEach(m => { if (m.geometry && m.geometry.coordinates) m.geometry.coordinates.forEach(c => merged.push([c[0], c[1]])); });
         if (merged.length > 1) { lastSnapKey = key; snappedCoordsLngLat = merged; return merged; }
       }
-    } catch (e) {}
+    } catch (_) {}
     return null;
   }
 
-  function updateDayOptions(points) {
-    const sel = el("dayFilter"), prev = sel.value;
-    const days = [...new Set(points.map(p => p.day).filter(Boolean))].sort().reverse();
-    sel.innerHTML = '<option value="ALL">All Last 5 Days</option>';
-    days.forEach(d => { const o = document.createElement("option"); o.value = d; o.textContent = d; sel.appendChild(o); });
-    if (days.includes(prev)) sel.value = prev;
+  function renderDayPills(points) {
+    const days = ["ALL", ...[...new Set(points.map(p => p.day).filter(Boolean))].sort().reverse()];
+    if (!days.includes(selectedDay)) selectedDay = "ALL";
+    el("dayPills").innerHTML = days.map(d => {
+      const active = d === selectedDay;
+      const lbl = d === "ALL" ? "5 Days" : d.slice(5);
+      const cls = active
+        ? "bg-white text-black font-semibold"
+        : "bg-white/[0.07] text-zinc-300 hover:bg-white/[0.12] font-medium";
+      return `<button data-day="${d}" class="day-pill px-3 py-1.5 rounded-full text-[11.5px] whitespace-nowrap transition ${cls}">${lbl}</button>`;
+    }).join("");
+
+    el("dayPills").querySelectorAll(".day-pill").forEach(btn => {
+      btn.addEventListener("click", () => {
+        if (replayActive) stopReplay();
+        selectedDay = btn.dataset.day;
+        showRouteMode = true; followCar = false; syncMapButtons();
+        renderDayPills(allPoints);
+        render(true);
+      });
+    });
   }
 
   function formatDuration(sec) {
@@ -1854,7 +1686,7 @@
     }
     if (activeOs) { osTotalSec += activeOs.durSec; overspeedEvents.push(activeOs); }
     return {
-      day: el("dayFilter").value, distKm: cleanedRes.distKm || 0, driveSec, idleSec, maxSpd,
+      day: selectedDay, distKm: cleanedRes.distKm || 0, driveSec, idleSec, maxSpd,
       avgSpd: moveSpdCount ? Math.round(moveSpdSum / moveSpdCount) : 0, maxRpm, maxCool,
       avgKmpl: kmplCount ? (kmplSum / kmplCount) : null, cleanCount: pts.length,
       startT: rawPts.length ? rawPts[0].t : null, endT: rawPts.length ? rawPts[rawPts.length - 1].t : null,
@@ -1865,41 +1697,49 @@
   function renderReportModal() {
     if (!lastTripReport) return;
     const r = lastTripReport;
-    el("repSubtitle").textContent = `${r.day === "ALL" ? "All Last 5 Days" : r.day} • Limit: ${customMaxSpd} km/h (or active zone/OSM)`;
+    el("repSubtitle").textContent = `${r.day === "ALL" ? "Last 5 Days" : r.day} · Limit ${customMaxSpd} km/h`;
     el("repDist").textContent = `${r.distKm.toFixed(1)} km`;
-    el("repSpan").textContent = (r.startT && r.endT) ? `${new Date(r.startT).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} → ${new Date(r.endT).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "No fixes";
+    el("repSpan").textContent = (r.startT && r.endT) ? `${new Date(r.startT).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} – ${new Date(r.endT).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "No fixes";
     el("repDriveTime").textContent = formatDuration(r.driveSec);
     el("repIdleTime").textContent = `Idle ${formatDuration(r.idleSec)}`;
     el("repMaxSpd").textContent = `${r.maxSpd} km/h`;
     el("repAvgSpd").textContent = `Avg ${r.avgSpd} km/h`;
-    el("repOsCount").textContent = `${r.overspeedEvents.length} time${r.overspeedEvents.length === 1 ? "" : "s"}`;
+    el("repOsCount").textContent = `${r.overspeedEvents.length}`;
     el("repOsPeak").textContent = `Peak +${r.peakExcess} km/h`;
     el("repOsDur").textContent = `${formatDuration(r.osTotalSec)} over limit`;
     el("repMaxRpm").textContent = r.maxRpm !== null ? `${r.maxRpm} RPM` : "No OBD";
     el("repMaxCool").textContent = r.maxCool !== null ? `Max ${r.maxCool}°C` : "Coolant --";
     el("repAvgKmpl").textContent = r.avgKmpl !== null ? `${r.avgKmpl.toFixed(1)} km/L` : "No OBD";
-    el("repPtsCount").textContent = `${r.cleanCount} clean pts`;
+    el("repPtsCount").textContent = `${r.cleanCount} pts`;
 
     const list = el("repOsList");
     if (!r.overspeedEvents.length) {
-      list.innerHTML = '<div class="empty-state">No speed limit violations recorded for this period.</div>';
+      list.innerHTML = '<div class="rounded-2xl bg-white/[0.03] border border-white/[0.06] py-6 text-center text-[11.5px] text-zinc-500">No speed limit violations recorded.</div>';
     } else {
       list.innerHTML = r.overspeedEvents.slice().reverse().map(ev => {
-        const tm = new Date(ev.startT).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+        const tm = new Date(ev.startT).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
         const isZone = ev.kind === "ZONE";
-        return `<div class="os-row ${isZone ? "zone-vio" : ""}"><div><div class="os-main">[${isZone ? "ZONE" : "GLOBAL"}] ${ev.peakSpd} km/h in ${ev.lim} km/h (+${ev.excess})</div><div class="os-sub">${tm} • ${ev.zone} • Gear ${ev.gear} • ~${formatDuration(ev.durSec)}</div></div><button class="btn-locate" data-lat="${ev.lat}" data-lon="${ev.lon}" data-spd="${ev.peakSpd}" data-lim="${ev.lim}" data-zone="${ev.zone}">Locate</button></div>`;
+        const dotCls = isZone ? "bg-iosAmber" : "bg-iosRed";
+        return `<div class="rounded-2xl bg-white/[0.04] border border-white/[0.07] px-3.5 py-2.5 flex items-center justify-between gap-2.5">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="w-2 h-2 rounded-full ${dotCls} shrink-0"></span>
+            <div class="min-w-0">
+              <div class="text-[12px] font-semibold text-white truncate">${ev.peakSpd} km/h <span class="text-zinc-400 font-normal">in ${ev.lim} km/h (+${ev.excess})</span></div>
+              <div class="text-[10.5px] text-zinc-500 truncate mt-0.5">${tm} · ${ev.zone} · ~${formatDuration(ev.durSec)}</div>
+            </div>
+          </div>
+          <button class="btn-locate px-3 py-1 rounded-full bg-white/10 hover:bg-white/20 text-white text-[11px] font-semibold shrink-0 transition" data-lat="${ev.lat}" data-lon="${ev.lon}" data-spd="${ev.peakSpd}" data-lim="${ev.lim}" data-zone="${ev.zone}">Locate</button>
+        </div>`;
       }).join("");
 
       list.querySelectorAll(".btn-locate").forEach(btn => {
         btn.addEventListener("click", () => {
           const lat = parseFloat(btn.dataset.lat), lon = parseFloat(btn.dataset.lon);
-          el("reportModal").classList.remove("open");
-          showRouteMode = true;
-          el("btnRouteToggle").classList.add("active");
-          followCar = false;
-          el("btnFollow").classList.remove("active");
+          closeModal("reportModal");
+          showRouteMode = true; followCar = false; syncMapButtons();
+          if (window.innerWidth < 768) setSheetSnap("peek");
           render();
-          map.flyTo({ center: [lon, lat], zoom: 16, pitch: is3dCamera ? 48 : 0, duration: 900 });
+          map.flyTo({ center: [lon, lat], zoom: 16, pitch: is3dCamera ? 48 : 0, duration: 850 });
           new maplibregl.Popup({ offset: 14 })
             .setLngLat([lon, lat])
             .setHTML(`<b>Speed Limit Exceeded</b><br>${btn.dataset.spd} km/h (Limit ${btn.dataset.lim})<br>${btn.dataset.zone}`)
@@ -1910,7 +1750,7 @@
   }
 
   function exportReportCsv() {
-    if (!lastTripReport) return alert("No trip data to export yet.");
+    if (!lastTripReport) { showToast("No Trip Data", "Load a live or demo trip first.", false); return; }
     const r = lastTripReport;
     const rows = [
       ["Honda Brio i-VTEC Trip Report", r.day], ["Actual Run (km)", r.distKm.toFixed(2)],
@@ -1924,41 +1764,50 @@
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
     a.download = `brio_trip_report_${r.day}.csv`; a.click();
+    showToast("CSV Exported", `Saved brio_trip_report_${r.day}.csv`, false);
   }
 
-  // ---------------- MARKER & MAIN RENDER ----------------
-  function ensureCarMarker(lngLat) {
-    if (!carMarker) {
-      carMarkerEl = document.createElement("div");
-      carMarkerEl.className = "nav-marker";
-      carMarkerEl.innerHTML = `<div class="nav-marker-pulse"></div><div class="nav-puck"><svg viewBox="0 0 24 24"><path d="M12 2L4.5 20.3l.7.7L12 18l6.8 3 .7-.7z"/></svg></div>`;
-      carPuckEl = carMarkerEl.querySelector(".nav-puck");
-      carMarker = new maplibregl.Marker({ element: carMarkerEl, anchor: "center" }).setLngLat(lngLat).addTo(map);
-    } else {
-      carMarker.setLngLat(lngLat);
-    }
+  // ==================== SHARED SPEED DISPLAY UPDATER ====================
+  function updateSpeedDisplays(spd, gear, lim, source, roadLabel, isOverspeed) {
+    // Mobile top capsule
+    el("mobHudSpeed").textContent = spd;
+    el("mobHudGear").textContent = gear;
+    el("mobHudLimit").textContent = lim;
+    el("mobLimitTag").textContent = `· ${source}`;
+    el("mobRoadName").textContent = roadLabel;
+    el("mobLimitSign").classList.toggle("limit-exceeded", isOverspeed);
+
+    // Desktop inspector header
+    el("deskSpeed").textContent = spd;
+    el("deskGear").textContent = gear;
+    el("deskLimit").textContent = lim;
+    el("deskLimitSource").textContent = source;
+    el("deskRoadName").textContent = roadLabel;
+    el("deskLimitSign").classList.toggle("limit-exceeded", isOverspeed);
   }
 
+  // ==================== MAIN RENDER LOOP ====================
   function render(fitRouteNow) {
-    const selectedDay = el("dayFilter").value;
     const rawPts = selectedDay === "ALL" ? allPoints : allPoints.filter(p => p.day === selectedDay);
     const cleanedRes = cleanRoutePoints(rawPts);
     const pts = cleanedRes.points;
+    currentCleanPts = pts;
 
     lastTripReport = buildTripReport(rawPts, cleanedRes);
-    if (el("reportModal").classList.contains("open")) renderReportModal();
+    if (!el("reportModal").classList.contains("hidden")) renderReportModal();
+    updateSpeedChart(pts);
 
-    el("btnSnapRoad").textContent = snapRoadEnabled ? "Snap: ON" : "Snap: OFF";
-    el("btnSnapRoad").classList.toggle("active", snapRoadEnabled);
-    el("routeLegend").classList.toggle("show", showRouteMode && pts.length > 1);
+    el("chkSnapRoad").checked = snapRoadEnabled;
+    const legend = el("routeLegend");
+    if (showRouteMode && pts.length > 1) { legend.classList.remove("hidden"); legend.classList.add("flex"); }
+    else { legend.classList.add("hidden"); legend.classList.remove("flex"); }
 
-    // Update GPU-accelerated MapLibre Route & Violation Layers
     if (mapReady && map.getSource("brio-route") && map.getSource("brio-violations")) {
       if (showRouteMode && pts.length > 1) {
         const snapKey = `${selectedDay}_${pts.length}_${pts[pts.length - 1].t}`;
         const drawCoords = (snapRoadEnabled && lastSnapKey === snapKey && snappedCoordsLngLat)
           ? snappedCoordsLngLat : pts.map(p => [p.lon, p.lat]);
-        const lineCol = (snapRoadEnabled && lastSnapKey === snapKey) ? "#34D399" : "#38BDF8";
+        const lineCol = (snapRoadEnabled && lastSnapKey === snapKey) ? "#30D158" : "#0A84FF";
 
         map.getSource("brio-route").setData({
           type: "FeatureCollection",
@@ -1972,9 +1821,9 @@
           return {
             type: "Feature",
             properties: {
-              color: isGlobal ? "#EF4444" : "#FACC15",
+              color: isGlobal ? "#FF453A" : "#FFD60A",
               title: isGlobal ? "Global Speed Limit Violated" : "Zone Speed Limit Violated",
-              peakSpd: seg.peakSpd, lim: seg.lim, zone: seg.zone, span: `${sTime} → ${eTime}`
+              peakSpd: seg.peakSpd, lim: seg.lim, zone: seg.zone, span: `${sTime} – ${eTime}`
             },
             geometry: { type: "LineString", coordinates: seg.coords }
           };
@@ -1987,7 +1836,7 @@
 
         if (fitRouteNow && drawCoords.length > 1) {
           const bounds = drawCoords.reduce((b, c) => b.extend(c), new maplibregl.LngLatBounds(drawCoords[0], drawCoords[0]));
-          map.fitBounds(bounds, { padding: { top: 80, bottom: 40, left: 30, right: 60 }, pitch: 0, bearing: 0, duration: 750 });
+          map.fitBounds(bounds, { padding: 48, pitch: 0, bearing: 0, duration: 750 });
         }
       } else {
         map.getSource("brio-route").setData({ type: "FeatureCollection", features: [] });
@@ -1998,10 +1847,10 @@
     let maxSpd = 0;
     pts.forEach(p => { const s = Number(p.spd) || 0; if (s > maxSpd) maxSpd = s; });
     el("valActualRun").textContent = `${cleanedRes.distKm.toFixed(1)} km`;
-    el("valPts").textContent = `Max ${maxSpd} km/h • ${pts.length} pts`;
+    el("valPts").textContent = `Max ${maxSpd} km/h · ${pts.length} pts`;
 
     if (!latestPoint && allPoints.length > 0) latestPoint = allPoints[allPoints.length - 1];
-    if (!latestPoint) return;
+    if (!latestPoint || replayActive) return;
 
     evaluateLiveAlerts(latestPoint);
 
@@ -2012,192 +1861,180 @@
     const isOverspeed = isLive && (spd > activeLim);
     const isObdFused = (latestPoint.src && latestPoint.src.includes("OBD")) || (latestPoint.rpm !== null && latestPoint.rpm >= 0);
 
-    // Header Status
-    el("statusDot").className = "dot " + (isOverspeed ? "alert" : (demoMode ? "demo" : comp.dotClass));
-    el("statusText").textContent = isOverspeed ? "OVERSPEED" : (demoMode ? "DEMO" : comp.statusText);
-    el("statusPill").classList.toggle("overspeed", isOverspeed);
+    // Status Pills (Inspector & Mobile HUD)
+    const dotCls = isOverspeed ? "bg-iosRed" : (demoMode ? "bg-iosAmber" : comp.dotClass);
+    const stTxt = isOverspeed ? "OVERSPEED" : (demoMode ? "DEMO" : comp.statusText);
+    el("statusDot").className = `w-1.5 h-1.5 rounded-full ${dotCls}`;
+    el("mobStatusDot").className = `w-1.5 h-1.5 rounded-full shrink-0 ${dotCls}`;
+    el("statusText").textContent = stTxt;
+    el("mobStatusText").textContent = stTxt;
+
     const dt = new Date(latestPoint.t);
-    el("lastUpdated").textContent = (demoMode ? "Demo • " : "Updated ") + dt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    el("lastUpdated").textContent = (demoMode ? "Demo · " : "Updated ") + dt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
-    // Single Map HUD (Speed + Gear + Limit Sign + Badge)
-    el("hudSpeed").textContent = spd;
-    el("hudGear").textContent = comp.gear;
-    el("hudLimit").textContent = activeLim;
-    el("mapHud").classList.toggle("overspeed", isOverspeed);
-    el("limitSign").classList.toggle("exceeded", isOverspeed);
-
-    const badge = el("speedLimitBadge"), hudSrc = el("hudLimitSrc");
-    let bCls = "limit-badge", bTxt = "GLOBAL", sTxt = "LIM";
-    if (zLatest.source === "ZONE") { bCls = "limit-badge zone"; bTxt = "ZONE"; sTxt = "ZONE"; }
-    else if (zLatest.source === "OSM LIVE") { bCls = "limit-badge osm-live"; bTxt = "OSM LIVE"; sTxt = "OSM"; }
-    else if (zLatest.source === "OSM EST") { bCls = "limit-badge osm-est"; bTxt = "OSM EST"; sTxt = "EST"; }
-    badge.className = bCls; badge.textContent = bTxt;
-    hudSrc.textContent = sTxt;
-
-    el("hudRoadName").textContent = isOverspeed
+    const roadLabel = isOverspeed
       ? `Exceeded by +${spd - activeLim} km/h`
       : (comp.spdNote || zLatest.zone || "Normal Corridor");
+    updateSpeedDisplays(spd, comp.gear, activeLim, zLatest.source, roadLabel, isOverspeed);
 
-    // Fusion Source Chip
-    const fusionLabel = latestPoint.src || (isObdFused ? "OBD+GPS" : "GPS KALMAN");
-    el("fusionChipText").textContent = isObdFused ? `${fusionLabel} FUSION` : fusionLabel;
-    el("fusionChip").classList.toggle("obd", isObdFused);
-
-    // Overview Status Card + Coolant Thermal Bar
-    el("statusCard").classList.toggle("running", comp.engOn);
+    // Powertrain & Thermal
     el("valEngBadge").textContent = comp.engLabel;
-    el("valEngBadge").className = "eng-title " + (comp.engOn ? "on" : (comp.statusText === "NO SIGNAL" ? "warn" : ""));
+    el("valEngBadge").className = "text-[14px] font-semibold mt-0.5 " + (comp.engOn ? "text-iosGreen" : (comp.statusText === "NO SIGNAL" ? "text-iosAmber" : "text-white"));
     el("valRpm").textContent = comp.engSub;
+    el("fusionSourceText").textContent = isObdFused ? `${latestPoint.src || "OBD+GPS"} Fusion` : "GPS Kalman";
 
-    const ecoPill = el("ecoPill");
     const isSport = isOverspeed || spd >= 95;
-    ecoPill.textContent = isSport ? "i-VTEC SPORT" : "i-VTEC ECO";
-    ecoPill.classList.toggle("sport", isSport);
+    el("ecoPill").textContent = isSport ? "SPORT" : "ECO";
+    el("ecoPill").className = isSport
+      ? "inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-iosRed/15 text-iosRed"
+      : "inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-iosGreen/15 text-iosGreen";
 
     const cVal = (latestPoint.cool !== null && latestPoint.cool !== undefined && !isNaN(latestPoint.cool)) ? Number(latestPoint.cool) : null;
     if (cVal !== null) {
       const pct = Math.max(8, Math.min(100, ((cVal - 20) / 85) * 100));
       el("thermalFill").style.width = `${pct.toFixed(0)}%`;
-      el("thermalLbl").textContent = `Coolant • ${cVal}°C`;
-      if (cVal >= 98) { el("thermalTarget").textContent = "HOT"; el("thermalTarget").style.color = "#F87171"; el("thermalFill").style.background = "linear-gradient(90deg,#F59E0B,#EF4444)"; }
-      else if (cVal >= 60) { el("thermalTarget").textContent = "OPTIMAL"; el("thermalTarget").style.color = "#34D399"; el("thermalFill").style.background = "linear-gradient(90deg,#0284C7,#34D399)"; }
-      else { el("thermalTarget").textContent = "WARMING"; el("thermalTarget").style.color = "#38BDF8"; el("thermalFill").style.background = "linear-gradient(90deg,#0284C7,#38BDF8)"; }
+      el("thermalLbl").textContent = `Coolant · ${cVal}°C`;
+      if (cVal >= 98) { el("thermalTarget").textContent = "Hot"; el("thermalTarget").className = "font-semibold text-iosRed"; el("thermalFill").className = "h-full rounded-full bg-iosRed transition-all duration-500"; }
+      else if (cVal >= 60) { el("thermalTarget").textContent = "Optimal"; el("thermalTarget").className = "font-semibold text-iosGreen"; el("thermalFill").className = "h-full rounded-full bg-iosGreen transition-all duration-500"; }
+      else { el("thermalTarget").textContent = "Warming"; el("thermalTarget").className = "font-semibold text-iosBlue"; el("thermalFill").className = "h-full rounded-full bg-iosBlue transition-all duration-500"; }
     } else {
-      el("thermalLbl").textContent = "Coolant • No OBD";
+      el("thermalLbl").textContent = "Coolant · No OBD";
       el("thermalTarget").textContent = "GPS Only";
-      el("thermalTarget").style.color = "#7C8FA6";
+      el("thermalTarget").className = "font-semibold text-zinc-500";
       el("thermalFill").style.width = "14%";
     }
 
-    // 2x2 Telemetry Grid
+    // 2x2 Metrics
     const tripVal = latestPoint.trip !== undefined ? Number(latestPoint.trip).toFixed(1) : "--";
     const validOdo = resolveRealOdo(latestPoint, allPoints);
     el("valTrip").textContent = `${tripVal} km`;
     el("valOdo").textContent = validOdo ? `ODO ${Math.round(validOdo).toLocaleString()} km` : "ODO --";
     el("valFuel").textContent = latestPoint.fuel !== null ? `${latestPoint.fuel}%` : "OBD N/A";
-    el("valKmpl").textContent = (latestPoint.kmpl ? `${latestPoint.kmpl} km/L` : "-- km/L") + (latestPoint.rng ? ` • ${latestPoint.rng} km` : "");
+    el("valKmpl").textContent = (latestPoint.kmpl ? `${latestPoint.kmpl} km/L` : "-- km/L") + (latestPoint.rng ? ` · ${latestPoint.rng} km` : "");
     el("valWx").textContent = (latestPoint.temp !== null ? `${latestPoint.temp}°C ` : "") + (latestPoint.wx || "--");
     el("valAqi").textContent = latestPoint.aqi !== null ? `AQI ${latestPoint.aqi}` : "AQI --";
 
-    // Update MapLibre Vehicle Marker & Camera
-    const lngLat = [latestPoint.lon, latestPoint.lat];
-    ensureCarMarker(lngLat);
-    const hdg = Number(latestPoint.hdg) || 0;
-    carMarkerEl.classList.toggle("overspeed", isOverspeed);
-    carMarkerEl.classList.toggle("parked", !isLive);
-    // If map is rotated to vehicle heading in 3D follow mode, puck points straight up; otherwise points to hdg
-    const puckRot = (is3dCamera && followCar && !showRouteMode) ? 0 : hdg;
-    carPuckEl.style.transform = `rotate(${puckRot}deg)`;
+    // Smooth Map-Aligned Heading & Camera Follow
+    const trackHdg = computeTrackHeading(pts, latestPoint);
+    setMarkerTarget(latestPoint.lon, latestPoint.lat, trackHdg, false);
+    if (carMarkerEl) {
+      carMarkerEl.classList.toggle("overspeed", isOverspeed);
+      carMarkerEl.classList.toggle("parked", !isLive);
+    }
 
     if (followCar && !showRouteMode) {
       map.easeTo({
-        center: lngLat,
+        center: [latestPoint.lon, latestPoint.lat],
         zoom: Math.max(map.getZoom(), 15.2),
         pitch: is3dCamera ? 56 : 0,
-        bearing: is3dCamera ? hdg : 0,
-        duration: 700
+        bearing: is3dCamera ? trackHdg : 0,
+        duration: 750
       });
     }
   }
 
-  // ---------------- LIVE FETCH & DEMO ----------------
+  // ==================== FETCH LIVE & DEMO ====================
   async function fetchLive() {
-    if (!apiUrl) { el("setupBanner").style.display = "flex"; return; }
-    el("setupBanner").style.display = "none"; demoMode = false;
+    const banner = el("setupBanner");
+    if (!apiUrl) { banner.classList.remove("hidden"); banner.classList.add("flex"); return; }
+    banner.classList.add("hidden"); banner.classList.remove("flex");
+    demoMode = false;
     try {
       const cleanBase = apiUrl.trim();
       const url = cleanBase + (cleanBase.includes("?") ? "&" : "?") + "days=5" + (apiKey ? "&key=" + encodeURIComponent(apiKey.trim()) : "") + "&_t=" + Date.now();
       const res = await fetch(url, { method: "GET", redirect: "follow" });
       let data;
-      try { data = JSON.parse(await res.text()); } catch (e) {
-        el("statusDot").className = "dot"; el("statusText").textContent = "ACCESS ERR";
-        el("lastUpdated").textContent = "Set Apps Script access to 'Anyone'"; return;
+      try { data = JSON.parse(await res.text()); } catch (_) {
+        el("statusText").textContent = "ACCESS ERR";
+        el("lastUpdated").textContent = "Set Apps Script access to 'Anyone'";
+        return;
       }
-      if (!data.ok) { el("statusDot").className = "dot"; el("statusText").textContent = "AUTH ERR"; el("lastUpdated").textContent = data.error || "Check secret key"; return; }
+      if (!data.ok) { el("statusText").textContent = "AUTH ERR"; el("lastUpdated").textContent = data.error || "Check secret PIN"; return; }
       allPoints = (data.points || []).filter(p => !isNaN(p.lat) && !isNaN(p.lon));
       latestPoint = data.latest || (allPoints.length ? allPoints[allPoints.length - 1] : null);
-      updateDayOptions(allPoints);
-      if (!latestPoint) { el("statusDot").className = "dot live"; el("statusText").textContent = "READY"; el("lastUpdated").textContent = "Connected • Waiting for GPS"; return; }
+      renderDayPills(allPoints);
+      if (!latestPoint) { el("statusText").textContent = "READY"; el("lastUpdated").textContent = "Connected · Waiting for GPS"; return; }
       render();
-    } catch (err) {
-      el("statusDot").className = "dot"; el("statusText").textContent = "OFFLINE";
+    } catch (_) {
+      el("statusText").textContent = "OFFLINE";
       el("lastUpdated").textContent = "Network / Access Error";
     }
   }
 
   function loadDemoData() {
-    demoMode = true; el("setupBanner").style.display = "none";
+    demoMode = true;
+    el("setupBanner").classList.add("hidden"); el("setupBanner").classList.remove("flex");
     const now = Date.now(), today = new Date(now).toISOString().slice(0, 10);
     const coords = [
       [22.7912, 88.3270, 0,  "N",  48, 0,    false, 40, "GT Road Baidyabati", "OBD+GPS", ""],
-      [22.7945, 88.3252, 32, "2",  66, 1850, true,  40, "GT Road Baidyabati", "OBD+GPS", "ENG_START"],
-      [22.7990, 88.3228, 54, "3",  78, 2240, true,  60, "NH19 Serampore Crossing", "OBD+GPS", ""],
-      [22.8045, 88.3204, 68, "4",  86, 2410, true,  60, "NH19 Serampore Crossing", "OBD+GPS", ""],
-      [22.8102, 88.3186, 74, "D4", 88, 2380, true,  80, "NH19 Singur Stretch", "OBD+GPS", ""]
+      [22.7932, 88.3260, 26, "2",  58, 1780, true,  40, "GT Road Baidyabati", "OBD+GPS", "ENG_START"],
+      [22.7955, 88.3248, 38, "3",  66, 2050, true,  40, "GT Road Baidyabati", "OBD+GPS", ""],
+      [22.7982, 88.3232, 52, "3",  74, 2240, true,  60, "NH19 Serampore Crossing", "OBD+GPS", ""],
+      [22.8012, 88.3216, 66, "4",  82, 2410, true,  60, "NH19 Serampore Crossing", "OBD+GPS", ""],
+      [22.8045, 88.3198, 72, "4",  86, 2520, true,  60, "NH19 Serampore Crossing", "OBD+GPS", "OVERSPEED"],
+      [22.8080, 88.3182, 68, "4",  88, 2390, true,  80, "NH19 Singur Stretch", "OBD+GPS", ""],
+      [22.8118, 88.3168, 74, "D4", 88, 2460, true,  80, "NH19 Singur Stretch", "OBD+GPS", ""]
     ];
     allPoints = coords.map((c, i) => ({
-      t: now - (coords.length - 1 - i) * 12000, day: today,
-      lat: c[0], lon: c[1], hdg: 342, spd: c[2], gear: c[3],
-      trip: +(14.0 + i * 0.2).toFixed(1), odo: 53638 + i * 0.2,
+      t: now - (coords.length - 1 - i) * 10000, day: today,
+      lat: c[0], lon: c[1], hdg: 0, spd: c[2], gear: c[3],
+      trip: +(14.0 + i * 0.35).toFixed(1), odo: 53638 + i * 0.35,
       rpm: c[5], cool: c[4], fuel: 68, kmpl: 17.8, rng: 410,
       temp: 24, wx: "CLEAR", aqi: 42, eng: c[6], lim: c[7], zone: c[8], src: c[9], ev: c[10]
     }));
     lastSeenTs = 0; prevEngineState = false; lastEngStartNotifyMs = 0;
     latestPoint = allPoints[allPoints.length - 1];
-    followCar = true; el("btnFollow").classList.add("active");
-    updateDayOptions(allPoints); render();
+    followCar = true; showRouteMode = true; syncMapButtons();
+    renderDayPills(allPoints);
+    render(true);
   }
 
   function exportGpx() {
-    const selectedDay = el("dayFilter").value;
     const pts = selectedDay === "ALL" ? allPoints : allPoints.filter(p => p.day === selectedDay);
-    if (!pts.length) return alert("No GPS points to export yet.");
+    if (!pts.length) { showToast("No GPS Points", "Load a live or demo trip first.", false); return; }
     const lines = ['<?xml version="1.0" encoding="UTF-8"?>', '<gpx version="1.1" creator="HondaBrioWebTracker">', '<trk><name>Honda Brio ' + selectedDay + '</name><trkseg>'];
     pts.forEach(p => lines.push(`<trkpt lat="${p.lat}" lon="${p.lon}"><time>${new Date(p.t).toISOString()}</time><desc>${p.spd} km/h</desc></trkpt>`));
     lines.push('</trkseg></trk></gpx>');
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([lines.join("\n")], { type: "application/gpx+xml" }));
     a.download = `brio_trip_${selectedDay}.gpx`; a.click();
+    showToast("GPX Exported", `Saved brio_trip_${selectedDay}.gpx`, false);
   }
 
-  // ---------------- CONTROLS & MODALS ----------------
-  el("btnSnapRoad").addEventListener("click", () => {
-    snapRoadEnabled = !snapRoadEnabled;
+  // ==================== EVENT BINDINGS ====================
+  el("chkSnapRoad").addEventListener("change", e => {
+    snapRoadEnabled = e.target.checked;
     if (!snapRoadEnabled) { snappedCoordsLngLat = null; lastSnapKey = ""; }
-    if (snapRoadEnabled && !showRouteMode) { showRouteMode = true; el("btnRouteToggle").classList.add("active"); }
+    if (snapRoadEnabled && !showRouteMode) { showRouteMode = true; syncMapButtons(); }
     render();
-  });
-
-  el("dayFilter").addEventListener("change", () => {
-    showRouteMode = true; el("btnRouteToggle").classList.add("active");
-    followCar = false; el("btnFollow").classList.remove("active");
-    render(true);
   });
 
   el("btnRefresh").addEventListener("click", () => demoMode ? loadDemoData() : fetchLive());
   el("btnGpx").addEventListener("click", exportGpx);
-  el("btnOpenReport").addEventListener("click", () => { renderReportModal(); el("reportModal").classList.add("open"); });
-  el("btnCloseReport").addEventListener("click", () => el("reportModal").classList.remove("open"));
-  el("btnCloseReport2").addEventListener("click", () => el("reportModal").classList.remove("open"));
+  el("btnOpenReport").addEventListener("click", () => { renderReportModal(); openModal("reportModal"); });
+  el("btnCloseReport").addEventListener("click", () => closeModal("reportModal"));
+  el("btnCloseReport2").addEventListener("click", () => closeModal("reportModal"));
   el("btnExportCsv").addEventListener("click", exportReportCsv);
 
   el("btnSettings").addEventListener("click", () => {
     el("inpUrl").value = apiUrl; el("inpKey").value = apiKey;
     el("inpMaxSpeed").value = String(customMaxSpd); el("inpPoll").value = String(pollMs);
     el("chkEngAlert").checked = engAlertOn; el("chkSpeedAlert").checked = spdAlertOn; el("chkSoundAlert").checked = soundAlertOn;
-    el("settingsModal").classList.add("open");
+    openModal("settingsModal");
   });
-  el("btnCloseModal").addEventListener("click", () => el("settingsModal").classList.remove("open"));
-  el("btnLoadDemo").addEventListener("click", () => { el("settingsModal").classList.remove("open"); loadDemoData(); });
+  el("btnCloseModalTop").addEventListener("click", () => closeModal("settingsModal"));
+  el("btnLoadDemo").addEventListener("click", () => { closeModal("settingsModal"); loadDemoData(); });
   el("btnDemoQuick").addEventListener("click", loadDemoData);
+
   el("btnTestAlert").addEventListener("click", async () => {
-    if ("Notification" in window && Notification.permission === "default") { try { await Notification.requestPermission(); } catch (e) {} }
-    pushAlert("overspeed", "Test Speed Alert", "Notifications, chime, and vibration are active.", Date.now());
+    if ("Notification" in window && Notification.permission === "default") { try { await Notification.requestPermission(); } catch (_) {} }
+    pushAlert("overspeed", "Test Speed Alert", "Notifications, chime, and haptics are active.", Date.now());
     syncAlertButtonUi();
   });
+
   el("btnSaveSettings").addEventListener("click", async () => {
     if ("Notification" in window && Notification.permission === "default" && (el("chkEngAlert").checked || el("chkSpeedAlert").checked)) {
-      try { await Notification.requestPermission(); } catch (e) {}
+      try { await Notification.requestPermission(); } catch (_) {}
     }
     apiUrl = el("inpUrl").value.trim(); apiKey = el("inpKey").value.trim();
     customMaxSpd = Math.max(30, Math.min(160, parseInt(el("inpMaxSpeed").value, 10) || 80));
@@ -2206,7 +2043,7 @@
     localStorage.setItem(LS_URL, apiUrl); localStorage.setItem(LS_KEY, apiKey);
     localStorage.setItem(LS_MAXSPD, String(customMaxSpd)); localStorage.setItem(LS_POLL, String(pollMs));
     localStorage.setItem(LS_ENGALT, engAlertOn ? "1" : "0"); localStorage.setItem(LS_SPDALT, spdAlertOn ? "1" : "0"); localStorage.setItem(LS_SNDALT, soundAlertOn ? "1" : "0");
-    el("settingsModal").classList.remove("open");
+    closeModal("settingsModal");
     syncAlertButtonUi(); restartPolling(); fetchLive();
   });
 
@@ -2215,10 +2052,18 @@
     pollTimer = setInterval(() => { if (!demoMode && apiUrl) fetchLive(); }, pollMs);
   }
 
+  // ==================== BOOTSTRAP ====================
   el("osmCacheStat").textContent = `OSM Cache: ${Object.keys(osmGridCache).length}`;
+  syncMapButtons();
   syncAlertButtonUi();
   renderAlertLog();
-  if (apiUrl) { fetchLive(); restartPolling(); }
+  if (apiUrl) {
+    fetchLive();
+    restartPolling();
+  } else {
+    el("setupBanner").classList.remove("hidden");
+    el("setupBanner").classList.add("flex");
+  }
 </script>
 </body>
 </html>
