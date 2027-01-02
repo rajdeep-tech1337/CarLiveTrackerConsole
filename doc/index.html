@@ -699,7 +699,9 @@
   let followCar = true;
   let snapRoadEnabled = false;
   let lastSnapKey = "";
-  let snappedCoordsLngLat = null;
+  let lastSnapCount = 0;
+  let snapInFlight = false;
+  let snappedFeatureCollection = null;
   let styleIndex = 0;
   let mapReady = false;
   let carMarker = null;
@@ -1590,39 +1592,123 @@
     cleaned.push({ ...rawPts[0], lat: estLat, lon: estLon });
     for (let i = 1; i < rawPts.length; i++) {
       const p = rawPts[i], dtSec = Math.max(1, (p.t - lastT) / 1000), rawJump = haversineM(estLat, estLon, p.lat, p.lon), spdKmh = Number(p.spd) || 0;
-      if (dtSec < 120 && (rawJump / dtSec) > 55 && rawJump > 90) continue;
+      // Reject physically impossible GPS teleport spikes (> 48 m/s ~ 172 km/h)
+      if (dtSec < 120 && (rawJump / dtSec) > 48 && rawJump > 75) continue;
       if (dtSec > 300) { estLat = p.lat; estLon = p.lon; anchorLat = p.lat; anchorLon = p.lon; variance = 144; lastT = p.t; parked = spdKmh < 4; cleaned.push({ ...p, lat: estLat, lon: estLon }); continue; }
       const distAnchor = haversineM(anchorLat, anchorLon, p.lat, p.lon);
-      if (spdKmh < 4 && distAnchor < 22) { parked = true; lastT = p.t; continue; }
-      if (parked && spdKmh < 5 && distAnchor < 28) { lastT = p.t; continue; }
+      if (spdKmh < 4 && distAnchor < 25) { parked = true; lastT = p.t; continue; }
+      if (parked && spdKmh < 6 && distAnchor < 32) { lastT = p.t; continue; }
       parked = false;
       const prevLat = estLat, prevLon = estLon;
-      const qMps = Math.max(2.5, Math.min(18, (spdKmh / 3.6) * 0.45));
+      const qMps = Math.max(2.0, Math.min(16, (spdKmh / 3.6) * 0.40));
       variance += Math.min(30, dtSec) * qMps * qMps;
-      const k = variance / (variance + 100);
+      const k = variance / (variance + 140);
       estLat += k * (p.lat - estLat); estLon += k * (p.lon - estLon);
       variance = (1 - k) * variance; lastT = p.t; anchorLat = estLat; anchorLon = estLon;
       const stepM = haversineM(prevLat, prevLon, estLat, estLon);
-      if (stepM >= 4 && stepM < 2500) { totalM += stepM; cleaned.push({ ...p, lat: estLat, lon: estLon }); }
+      if (stepM >= 5 && stepM < 2500) { totalM += stepM; cleaned.push({ ...p, lat: estLat, lon: estLon }); }
     }
     return { points: cleaned, distKm: totalM / 1000 };
   }
 
+  // Splits a point list into separate contiguous trip segments so parked gaps / multi-day breaks never draw straight jump lines
+  function splitIntoTripSegments(pts) {
+    const trips = [];
+    if (!pts || pts.length < 2) return trips;
+    let cur = [pts[0]];
+    for (let i = 1; i < pts.length; i++) {
+      const prev = pts[i - 1], p = pts[i];
+      const dtSec = (p.t - prev.t) / 1000;
+      const gapM = haversineM(prev.lat, prev.lon, p.lat, p.lon);
+      if (dtSec > 300 || gapM > 1500) {
+        if (cur.length >= 2) trips.push(cur);
+        cur = [p];
+      } else {
+        cur.push(p);
+      }
+    }
+    if (cur.length >= 2) trips.push(cur);
+    return trips;
+  }
+
+  function buildRawRouteFeatureCollection(pts, colorHex) {
+    const trips = splitIntoTripSegments(pts);
+    return {
+      type: "FeatureCollection",
+      features: trips.map(seg => ({
+        type: "Feature",
+        properties: { color: colorHex },
+        geometry: { type: "LineString", coordinates: seg.map(p => [p.lon, p.lat]) }
+      }))
+    };
+  }
+
+  // Chunked OSRM Map-Matching: uses 45m radius, tidy=true, timestamps, and preserves separate LineString matchings
   async function requestOsrmRoadSnap(pts, key) {
-    if (!pts || pts.length < 2) return null;
+    if (!pts || pts.length < 2 || snapInFlight) return null;
+    snapInFlight = true;
     try {
-      const step = Math.max(1, Math.ceil(pts.length / 85)), sampled = [];
-      for (let i = 0; i < pts.length; i += step) sampled.push(pts[i]);
-      if (sampled[sampled.length - 1] !== pts[pts.length - 1]) sampled.push(pts[pts.length - 1]);
-      const coords = sampled.map(p => `${p.lon.toFixed(5)},${p.lat.toFixed(5)}`).join(";");
-      const res = await fetch(`https://router.project-osrm.org/match/v1/driving/${coords}?overview=full&geometries=geojson&radiuses=${sampled.map(() => "25").join(";")}&gaps=split`);
-      const data = await res.json();
-      if (data && data.code === "Ok" && data.matchings && data.matchings.length > 0) {
-        const merged = [];
-        data.matchings.forEach(m => { if (m.geometry && m.geometry.coordinates) m.geometry.coordinates.forEach(c => merged.push([c[0], c[1]])); });
-        if (merged.length > 1) { lastSnapKey = key; snappedCoordsLngLat = merged; return merged; }
+      // Snap contiguous trip segments (prioritize the most recent 240 points to stay fast & within OSRM rate limits)
+      const recentPts = pts.length > 240 ? pts.slice(pts.length - 240) : pts;
+      const trips = splitIntoTripSegments(recentPts);
+      const features = [];
+
+      for (let tIdx = 0; tIdx < trips.length; tIdx++) {
+        const seg = trips[tIdx];
+        // Break long trips into overlapping 75-point OSRM chunks
+        const chunkSize = 75;
+        for (let start = 0; start < seg.length; start += (chunkSize - 1)) {
+          const chunk = seg.slice(start, Math.min(seg.length, start + chunkSize));
+          if (chunk.length < 2) break;
+
+          const coords = chunk.map(p => `${p.lon.toFixed(5)},${p.lat.toFixed(5)}`).join(";");
+          const radiuses = chunk.map(() => "45").join(";");
+          const timestamps = chunk.map(p => Math.floor(p.t / 1000)).join(";");
+          const url = `https://router.project-osrm.org/match/v1/driving/${coords}?overview=full&geometries=geojson&radiuses=${radiuses}&timestamps=${timestamps}&tidy=true&gaps=split`;
+
+          try {
+            const res = await fetch(url);
+            if (!res.ok) throw new Error("OSRM HTTP " + res.status);
+            const data = await res.json();
+            if (data && data.code === "Ok" && data.matchings && data.matchings.length > 0) {
+              data.matchings.forEach(m => {
+                if (m.geometry && m.geometry.coordinates && m.geometry.coordinates.length > 1) {
+                  features.push({
+                    type: "Feature",
+                    properties: { color: "#30D158" },
+                    geometry: { type: "LineString", coordinates: m.geometry.coordinates }
+                  });
+                }
+              });
+            } else {
+              // Fallback only this chunk if OSRM had no road match
+              features.push({
+                type: "Feature",
+                properties: { color: "#0A84FF" },
+                geometry: { type: "LineString", coordinates: chunk.map(p => [p.lon, p.lat]) }
+              });
+            }
+          } catch (_) {
+            features.push({
+              type: "Feature",
+              properties: { color: "#0A84FF" },
+              geometry: { type: "LineString", coordinates: chunk.map(p => [p.lon, p.lat]) }
+            });
+          }
+          if (start + chunkSize >= seg.length) break;
+        }
+      }
+
+      if (features.length > 0) {
+        lastSnapKey = key;
+        lastSnapCount = pts.length;
+        snappedFeatureCollection = { type: "FeatureCollection", features };
+        return snappedFeatureCollection;
       }
     } catch (_) {}
+    finally {
+      snapInFlight = false;
+    }
     return null;
   }
 
@@ -1804,38 +1890,25 @@
 
     if (mapReady && map.getSource("brio-route") && map.getSource("brio-violations")) {
       if (showRouteMode && pts.length > 1) {
-        const snapKey = `${selectedDay}_${pts.length}_${pts[pts.length - 1].t}`;
-        const drawCoords = (snapRoadEnabled && lastSnapKey === snapKey && snappedCoordsLngLat)
-          ? snappedCoordsLngLat : pts.map(p => [p.lon, p.lat]);
-        const lineCol = (snapRoadEnabled && lastSnapKey === snapKey) ? "#30D158" : "#0A84FF";
+        const snapKey = `${selectedDay}`;
+        const hasValidSnap = snapRoadEnabled && snappedFeatureCollection && lastSnapKey === snapKey;
+        const routeGeoJson = hasValidSnap
+          ? snappedFeatureCollection
+          : buildRawRouteFeatureCollection(pts, "#0A84FF");
 
-        map.getSource("brio-route").setData({
-          type: "FeatureCollection",
-          features: [{ type: "Feature", properties: { color: lineCol }, geometry: { type: "LineString", coordinates: drawCoords } }]
-        });
+        map.getSource("brio-route").setData(routeGeoJson);
 
         const vioFeatures = buildViolationTrackSegments(pts).map(seg => {
-          const isGlobal = seg.kind === "GLOBAL";
-          const sTime = new Date(seg.startT).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-          const eTime = new Date(seg.endT).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-          return {
-            type: "Feature",
-            properties: {
-              color: isGlobal ? "#FF453A" : "#FFD60A",
-              title: isGlobal ? "Global Speed Limit Violated" : "Zone Speed Limit Violated",
-              peakSpd: seg.peakSpd, lim: seg.lim, zone: seg.zone, span: `${sTime} – ${eTime}`
-            },
-            geometry: { type: "LineString", coordinates: seg.coords }
-          };
-        });
+// ... existing code ... -->
         map.getSource("brio-violations").setData({ type: "FeatureCollection", features: vioFeatures });
 
-        if (snapRoadEnabled && lastSnapKey !== snapKey) {
-          requestOsrmRoadSnap(pts, snapKey).then(m => { if (m && showRouteMode && snapRoadEnabled) render(); });
+        // Only re-snap when day changes or >= 4 new points arrived (keeps existing green snapped line without flickering!)
+        if (snapRoadEnabled && !snapInFlight && (lastSnapKey !== snapKey || Math.abs(pts.length - lastSnapCount) >= 4)) {
+          requestOsrmRoadSnap(pts, snapKey).then(fc => { if (fc && showRouteMode && snapRoadEnabled) render(); });
         }
 
-        if (fitRouteNow && drawCoords.length > 1) {
-          const bounds = drawCoords.reduce((b, c) => b.extend(c), new maplibregl.LngLatBounds(drawCoords[0], drawCoords[0]));
+        if (fitRouteNow && pts.length > 1) {
+          const bounds = pts.reduce((b, p) => b.extend([p.lon, p.lat]), new maplibregl.LngLatBounds([pts[0].lon, pts[0].lat], [pts[0].lon, pts[0].lat]));
           map.fitBounds(bounds, { padding: 48, pitch: 0, bearing: 0, duration: 750 });
         }
       } else {
@@ -2004,7 +2077,7 @@
   // ==================== EVENT BINDINGS ====================
   el("chkSnapRoad").addEventListener("change", e => {
     snapRoadEnabled = e.target.checked;
-    if (!snapRoadEnabled) { snappedCoordsLngLat = null; lastSnapKey = ""; }
+    if (!snapRoadEnabled) { snappedFeatureCollection = null; lastSnapKey = ""; lastSnapCount = 0; }
     if (snapRoadEnabled && !showRouteMode) { showRouteMode = true; syncMapButtons(); }
     render();
   });
