@@ -6,6 +6,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#000000" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
   <title>Honda Brio i-VTEC — Telemetry</title>
 
   <script src="https://cdn.tailwindcss.com"></script>
@@ -1676,7 +1678,7 @@
     unreadAlertCount++; updateAlertBadge(); renderAlertLog();
     const isUrgent = (type === "overspeed");
     showToast(title, detail, isUrgent); playAlertTone(isUrgent);
-    if ("Notification" in window && Notification.permission === "granted") {
+    if (document.visibilityState === "visible" && "Notification" in window && Notification.permission === "granted" && !cachedSwReg) {
       try { new Notification(title, { body: detail, tag: "brio-" + type, renotify: true }); } catch (_) {}
     }
   }
@@ -1719,6 +1721,7 @@
     engAlertOn = !anyOn; spdAlertOn = !anyOn;
     localStorage.setItem(LS_ENGALT, engAlertOn ? "1" : "0"); localStorage.setItem(LS_SPDALT, spdAlertOn ? "1" : "0");
     showToast(engAlertOn ? "Alerts Enabled" : "Alerts Muted", engAlertOn ? "Engine & overspeed alerts active." : "Tap bell anytime to re-enable.", false);
+    if (engAlertOn || spdAlertOn) { enableIosPush(); }
     syncAlertBtn();
   });
   el("btnClearAlerts").addEventListener("click", () => {
@@ -2669,6 +2672,73 @@
     if (pollTimer) clearInterval(pollTimer);
     pollTimer = setInterval(() => { if (!demoMode && apiUrl) fetchLive(); }, pollMs);
   }
+
+  // ==================== iOS WEB PUSH REGISTRATION ====================
+  const VAPID_PUBLIC_KEY = "YOUR_VAPID_PUBLIC_KEY";
+  const PUSH_WORKER_URL  = "https://your-brio-push.your-subdomain.workers.dev";
+  let cachedSwReg = null;
+
+  function urlBase64ToUint8Array(base64String) {
+    const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+    const raw = atob(base64);
+    return Uint8Array.from([...raw].map(c => c.charCodeAt(0)));
+  }
+
+  async function initWebPush() {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) return null;
+    try {
+      cachedSwReg = await navigator.serviceWorker.register("./sw.js");
+      return cachedSwReg;
+    } catch (err) {
+      console.warn("SW registration failed:", err);
+      return null;
+    }
+  }
+
+  async function enableIosPush() {
+    if (!cachedSwReg) await initWebPush();
+    if (!cachedSwReg || !("PushManager" in window)) {
+      showToast("Open from Home Screen", "Add this app to your iPhone Home Screen first.", false);
+      return;
+    }
+
+    if (Notification.permission === "default") {
+      const perm = await Notification.requestPermission();
+      if (perm !== "granted") return;
+      showToast("Permission Granted", "Tap the Bell icon once more to finish subscribing.", false);
+      return;
+    }
+    if (Notification.permission !== "granted") {
+      showToast("Blocked", "Enable notifications in iPhone Settings > Brio Telemetry.", true);
+      return;
+    }
+
+    if (!VAPID_PUBLIC_KEY || VAPID_PUBLIC_KEY.includes("YOUR_VAPID")) {
+      showToast("Push Key Missing", "Set VAPID_PUBLIC_KEY and PUSH_WORKER_URL in index.html.", false);
+      return;
+    }
+
+    try {
+      let sub = await cachedSwReg.pushManager.getSubscription();
+      if (!sub) {
+        sub = await cachedSwReg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
+        });
+      }
+      await fetch(`${PUSH_WORKER_URL}/subscribe`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(sub)
+      });
+      showToast("Push Active", "Closed-app iPhone notifications are enabled.", false);
+    } catch (err) {
+      showToast("Push Setup Error", (err && err.message) ? err.message : "Could not subscribe.", true);
+    }
+  }
+
+  initWebPush();
 
   // ==================== BOOTSTRAP ====================
   el("osmCacheStat").textContent = `OSM: ${Object.keys(osmGridCache).length}`;
