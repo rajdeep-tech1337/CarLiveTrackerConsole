@@ -1,6 +1,6 @@
 # Honda Brio i-VTEC — Spatial Telemetry Web App
 
-A responsive, OLED-ready **3D Spatial Vehicle Telemetry & Route Analytics** web app designed as the live companion dashboard for **BrioJDMCarHome**. Built as a single self-contained HTML file, it deploys directly to **GitHub Pages** and adapts seamlessly across **iPhone, Android, iPad, tablet, and desktop** displays.
+A responsive, OLED-ready **3D Spatial Vehicle Telemetry & Route Analytics** web app designed as the live companion dashboard for **Car Tracking**. Built as a single self-contained HTML file, it deploys directly to **GitHub Pages** and adapts seamlessly across **iPhone, Android, iPad, tablet, and desktop** displays.
 
 ---
 
