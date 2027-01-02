@@ -1230,7 +1230,22 @@
     }
   ];
 
+  function syncFloatingLegendPosition() {
+    const legendEl = el("floatingLegend");
+    const sheetEl = el("inspectorSheet");
+    if (!legendEl || !sheetEl) return;
+    if (window.innerWidth >= 768) {
+      const rect = sheetEl.getBoundingClientRect();
+      legendEl.style.left = `${Math.round(rect.right + 12)}px`;
+      legendEl.style.top = `${Math.round(rect.top)}px`;
+    } else {
+      legendEl.style.left = "";
+      legendEl.style.top = "";
+    }
+  }
+
   function updateMapPadding() {
+    syncFloatingLegendPosition();
     if (!map || !mapReady) return;
     try {
       if (window.innerWidth >= 768) {
@@ -2598,7 +2613,7 @@
     a.download = `brio_${selectedDay}.gpx`; a.click();
   }
 
-  // ==================== CONTROLS & MODALS ====================
+  // ==================== CONTROLS, MODALS & POLLING ====================
   el("chkSnapRoad").addEventListener("change", e => {
     snapRoadEnabled = e.target.checked;
     if (!snapRoadEnabled) { snappedSegments = null; lastSnapKey = ""; }
@@ -2606,33 +2621,53 @@
     render();
   });
 
-  function syncFloatingLegendPosition() {
-    const legendEl = el("floatingLegend");
-    const sheetEl = el("inspectorSheet");
-    if (!legendEl || !sheetEl) return;
-    if (window.innerWidth >= 768) {
-      const rect = sheetEl.getBoundingClientRect();
-      legendEl.style.left = `${Math.round(rect.right + 12)}px`;
-      legendEl.style.top = `${Math.round(rect.top)}px`;
-    } else {
-      legendEl.style.left = "";
-      legendEl.style.top = "";
-    }
-  }
+  el("btnRefresh").addEventListener("click", () => { demoMode ? loadDemoData() : fetchLive(); showToast("Synced", "Telemetry refreshed.", false); });
+  el("btnGpx").addEventListener("click", exportGpx);
 
-  function updateMapPadding() {
-    syncFloatingLegendPosition();
-    if (!map || !mapReady) return;
-    try {
-      if (window.innerWidth >= 768) {
-        const sheetEl = el("inspectorSheet");
-        const leftPad = sheetEl ? Math.round(sheetEl.getBoundingClientRect().right + 16) : 400;
-        map.setPadding({ top: 52, bottom: 32, left: leftPad, right: 72 });
-      } else {
-        const bot = sheetState === 0 ? 150 : (sheetState === 2 ? Math.round(window.innerHeight * 0.65) : Math.round(window.innerHeight * 0.45));
-        map.setPadding({ top: 96, bottom: bot, left: 16, right: 56 });
-      }
-    } catch (_) {}
+  const openReport = () => { renderReportModal(); el("reportModal").classList.remove("hidden"); el("reportModal").classList.add("flex"); };
+  const closeReport = () => { el("reportModal").classList.add("hidden"); el("reportModal").classList.remove("flex"); };
+  el("btnOpenReport").addEventListener("click", openReport);
+  el("btnCloseReport").addEventListener("click", closeReport);
+  el("btnCloseReport2").addEventListener("click", closeReport);
+  el("btnExportCsv").addEventListener("click", exportReportCsv);
+  el("reportModal").addEventListener("click", e => { if (e.target === el("reportModal")) closeReport(); });
+
+  const openSettings = () => {
+    el("inpUrl").value = apiUrl; el("inpKey").value = apiKey;
+    el("inpMaxSpeed").value = String(customMaxSpd); el("inpPoll").value = String(pollMs);
+    el("chkEngAlert").checked = engAlertOn; el("chkSpeedAlert").checked = spdAlertOn; el("chkSoundAlert").checked = soundAlertOn;
+    el("settingsModal").classList.remove("hidden"); el("settingsModal").classList.add("flex");
+  };
+  const closeSettings = () => { el("settingsModal").classList.add("hidden"); el("settingsModal").classList.remove("flex"); };
+  el("btnSettings").addEventListener("click", openSettings);
+  el("btnCloseModal").addEventListener("click", closeSettings);
+  el("settingsModal").addEventListener("click", e => { if (e.target === el("settingsModal")) closeSettings(); });
+  el("btnLoadDemo").addEventListener("click", () => { closeSettings(); loadDemoData(); });
+  el("btnDemoQuick").addEventListener("click", loadDemoData);
+
+  el("btnTestAlert").addEventListener("click", async () => {
+    if ("Notification" in window && Notification.permission === "default") { try { await Notification.requestPermission(); } catch (_) {} }
+    pushAlert("overspeed", "Test Overspeed Alert", "Notifications, chime & haptics are working.", Date.now());
+    syncAlertBtn();
+  });
+
+  el("btnSaveSettings").addEventListener("click", async () => {
+    if ("Notification" in window && Notification.permission === "default" && (el("chkEngAlert").checked || el("chkSpeedAlert").checked)) {
+      try { await Notification.requestPermission(); } catch (_) {}
+    }
+    apiUrl = el("inpUrl").value.trim(); apiKey = el("inpKey").value.trim();
+    customMaxSpd = Math.max(30, Math.min(160, parseInt(el("inpMaxSpeed").value, 10) || 80));
+    pollMs = parseInt(el("inpPoll").value, 10) || 10000;
+    engAlertOn = el("chkEngAlert").checked; spdAlertOn = el("chkSpeedAlert").checked; soundAlertOn = el("chkSoundAlert").checked;
+    localStorage.setItem(LS_URL, apiUrl); localStorage.setItem(LS_KEY, apiKey);
+    localStorage.setItem(LS_MAXSPD, String(customMaxSpd)); localStorage.setItem(LS_POLL, String(pollMs));
+    localStorage.setItem(LS_ENGALT, engAlertOn ? "1" : "0"); localStorage.setItem(LS_SPDALT, spdAlertOn ? "1" : "0"); localStorage.setItem(LS_SNDALT, soundAlertOn ? "1" : "0");
+    closeSettings(); syncAlertBtn(); restartPolling(); fetchLive();
+  });
+
+  function restartPolling() {
+    if (pollTimer) clearInterval(pollTimer);
+    pollTimer = setInterval(() => { if (!demoMode && apiUrl) fetchLive(); }, pollMs);
   }
 
   // ==================== BOOTSTRAP ====================
