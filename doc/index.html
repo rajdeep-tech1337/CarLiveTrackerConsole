@@ -2604,6 +2604,8 @@
     if (!snapRoadEnabled) { snappedSegments = null; lastSnapKey = ""; }
     if (snapRoadEnabled && !showRouteMode) { showRouteMode = true; el("btnRouteToggle").classList.add("text-iosBlue"); }
     render();
+  });
+
   function syncFloatingLegendPosition() {
     const legendEl = el("floatingLegend");
     const sheetEl = el("inspectorSheet");
@@ -2633,19 +2635,6 @@
     } catch (_) {}
   }
 
-  function initMapSafe() {
-// ... existing code ... -->
-      window.addEventListener("resize", () => {
-        setTimeout(() => { if (map) map.resize(); updateMapPadding(); }, 150);
-      });
-      window.addEventListener("orientationchange", () => {
-        setTimeout(() => { if (map) map.resize(); updateMapPadding(); }, 320);
-      });
-    } catch (err) {
-      showToast("Map Error", (err && err.message) ? err.message : "WebGL unavailable", true);
-    }
-  }
-// ... existing code ... -->
   // ==================== BOOTSTRAP ====================
   el("osmCacheStat").textContent = `OSM: ${Object.keys(osmGridCache).length}`;
   syncAlertBtn();
