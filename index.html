@@ -1,0 +1,705 @@
+<!-- ... existing code ... -->
+    /* Hidden subtle scrollbar */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .subtle-scroll::-webkit-scrollbar { width: 4px; }
+    .subtle-scroll::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.16); border-radius: 9999px; }
+
+    /* ==================== APPLE MAPS / TESLA LIGHT MODE ==================== */
+    body.light-mode,
+    body.light-mode #appRoot {
+      background: #F2F2F7 !important;
+      color: #111827 !important;
+    }
+    body.light-mode .material-glass {
+      background: rgba(255, 255, 255, 0.84) !important;
+      border-color: rgba(15, 23, 42, 0.10) !important;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12) !important;
+    }
+    body.light-mode .material-sheet {
+      background: rgba(249, 250, 251, 0.94) !important;
+      border-color: rgba(15, 23, 42, 0.10) !important;
+      box-shadow: 0 14px 40px rgba(15, 23, 42, 0.16) !important;
+    }
+    body.light-mode .text-white:not(.keep-white) { color: #111827 !important; }
+    body.light-mode .text-zinc-100,
+    body.light-mode .text-zinc-200,
+    body.light-mode .text-zinc-300 { color: #374151 !important; }
+    body.light-mode .text-zinc-400,
+    body.light-mode .text-zinc-500 { color: #6B7280 !important; }
+    body.light-mode .bg-white\/\[0\.03\],
+    body.light-mode .bg-white\/\[0\.04\] { background-color: rgba(15, 23, 42, 0.04) !important; }
+    body.light-mode .bg-white\/\[0\.06\],
+    body.light-mode .bg-white\/\[0\.07\],
+    body.light-mode .bg-white\/\[0\.08\] { background-color: rgba(15, 23, 42, 0.065) !important; }
+    body.light-mode .bg-white\/\[0\.14\] { background-color: #FFFFFF !important; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12) !important; }
+    body.light-mode .bg-white\/10 { background-color: rgba(15, 23, 42, 0.08) !important; }
+    body.light-mode .bg-white\/25 { background-color: rgba(15, 23, 42, 0.22) !important; }
+    body.light-mode [class*="border-white\/"] { border-color: rgba(15, 23, 42, 0.09) !important; }
+    body.light-mode [class*="divide-white\/"] > :not([hidden]) ~ :not([hidden]) { border-color: rgba(15, 23, 42, 0.08) !important; }
+    body.light-mode .modal-card {
+      background: #FFFFFF !important;
+      border-color: rgba(15, 23, 42, 0.12) !important;
+      box-shadow: 0 24px 50px rgba(15, 23, 42, 0.22) !important;
+    }
+    body.light-mode .modal-input {
+      background: #F3F4F6 !important;
+      border-color: rgba(15, 23, 42, 0.14) !important;
+      color: #111827 !important;
+    }
+    body.light-mode .modal-section {
+      background: #F8FAFC !important;
+      border-color: rgba(15, 23, 42, 0.09) !important;
+    }
+    body.light-mode .day-pill-active {
+      background: #111827 !important;
+      color: #FFFFFF !important;
+      border-color: #111827 !important;
+    }
+    body.light-mode .day-pill-active span { color: #FFFFFF !important; }
+    body.light-mode .day-pill-active .day-pill-top { color: rgba(255, 255, 255, 0.72) !important; }
+    body.light-mode .maplibregl-popup-content {
+      background: rgba(255, 255, 255, 0.96) !important;
+      color: #111827 !important;
+      border-color: rgba(15, 23, 42, 0.12) !important;
+      box-shadow: 0 12px 30px rgba(15, 23, 42, 0.18) !important;
+    }
+    body.light-mode .maplibregl-popup-tip { border-top-color: rgba(255, 255, 255, 0.96) !important; }
+    body.light-mode .maplibregl-ctrl-attrib {
+      background: rgba(255, 255, 255, 0.72) !important;
+      color: #4B5563 !important;
+    }
+    body.light-mode .maplibregl-ctrl-attrib a { color: #1F2937 !important; }
+    body.light-mode .subtle-scroll::-webkit-scrollbar-thumb { background: rgba(15, 23, 42, 0.22); }
+    body.light-mode input[type="range"].scrubber { background: rgba(15, 23, 42, 0.16); }
+    body.light-mode input[type="range"].scrubber::-webkit-slider-thumb { background: #0A84FF; }
+  </style>
+</head>
+<!-- ... existing code ... -->
+    <!-- Secondary Utility Pill (Theme, Notifications & Settings) -->
+    <div class="material-glass rounded-2xl flex flex-col overflow-hidden divide-y divide-white/10">
+      <button id="btnThemeToggle" title="Toggle Light / Dark Mode" class="w-10 h-10 flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/10 active:bg-white/15 transition">
+        <svg id="icoTheme" class="w-[17px] h-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+      </button>
+      <button id="btnAlertsToggle" title="Toggle Live Notifications" class="w-10 h-10 flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/10 active:bg-white/15 transition">
+        <svg class="w-[17px] h-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+      </button>
+      <button id="btnSettings" title="Settings" class="w-10 h-10 flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/10 active:bg-white/15 transition">
+        <svg class="w-[17px] h-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+    </div>
+  </div>
+<!-- ... existing code ... -->
+        <button data-tab="paneAlerts" class="seg-btn py-1.5 rounded-[10px] text-[11.5px] font-medium text-zinc-400 hover:text-zinc-200 inline-flex items-center justify-center gap-1 transition">
+          Alerts <span id="alertBadge" class="hidden w-4 h-4 rounded-full bg-iosRed text-white keep-white text-[9px] font-bold items-center justify-center">0</span>
+        </button>
+        <button data-tab="paneTrips" class="seg-btn py-1.5 rounded-[10px] text-[11.5px] font-medium text-zinc-400 hover:text-zinc-200 transition">Trips</button>
+      </div>
+    </div>
+
+    <!-- Scrollable Inspector Body -->
+    <div class="flex-1 overflow-y-auto subtle-scroll px-4 pb-[calc(16px+env(safe-area-inset-bottom,0px))] pt-1 flex flex-col gap-3">
+
+      <!-- Setup Prompt Banner -->
+      <div id="setupBanner" class="hidden rounded-2xl bg-iosAmber/10 border border-iosAmber/25 px-3.5 py-2.5 items-center justify-between gap-2">
+        <span class="text-[11.5px] text-amber-200/90 leading-snug">Add your Apps Script URL in Settings or preview with demo data.</span>
+        <button id="btnDemoQuick" class="px-3 py-1.5 rounded-full bg-white text-black text-[11px] font-semibold shrink-0 active:scale-95 transition">Demo</button>
+      </div>
+
+      <!-- ==================== TAB 1: LIVE OVERVIEW ==================== -->
+      <section id="paneOverview" class="tab-pane flex flex-col gap-3">
+        <!-- Primary Action Pills (Uber / Apple Maps Style) -->
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btnNavigateNative" class="h-10 rounded-full bg-iosBlue hover:bg-blue-500 text-white keep-white text-[12.5px] font-semibold inline-flex items-center justify-center gap-1.5 active:scale-[0.98] transition">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
+            <span id="lblNavigateNative" class="keep-white">Directions</span>
+          </button>
+<!-- ... existing code ... -->
+        <!-- Clean iOS Action List -->
+        <div class="rounded-2xl bg-white/[0.04] border border-white/[0.06] divide-y divide-white/[0.06] overflow-hidden">
+          <div class="px-3.5 py-2.5 flex items-center justify-between">
+            <div>
+              <div class="text-[12.5px] font-medium text-white">Light Mode</div>
+              <div class="text-[10.5px] text-zinc-500">Daylight interface &amp; street vector map</div>
+            </div>
+            <label class="ios-switch"><input id="chkLightMode" type="checkbox" /><span class="ios-slider"></span></label>
+          </div>
+
+          <div class="px-3.5 py-2.5 flex items-center justify-between">
+            <div>
+              <div class="text-[12.5px] font-medium text-white">Snap Route to Road</div>
+              <div class="text-[10.5px] text-zinc-500">OSRM map matching in Route view</div>
+            </div>
+            <label class="ios-switch"><input id="chkSnapRoad" type="checkbox" /><span class="ios-slider"></span></label>
+          </div>
+
+          <div class="px-3.5 py-2.5 flex items-center justify-between">
+            <div>
+              <div class="text-[12.5px] font-medium text-white">Night Red Cockpit</div>
+              <div class="text-[10.5px] text-zinc-500">Low-glare amber-red night filter</div>
+            </div>
+            <label class="ios-switch"><input id="chkNightRed" type="checkbox" /><span class="ios-slider"></span></label>
+          </div>
+        </div>
+<!-- ... existing code ... -->
+<!-- ==================== SETTINGS MODAL (iOS Sheet Style) ==================== -->
+<div id="settingsModal" class="hidden fixed inset-0 z-[3000] bg-black/70 backdrop-blur-md items-center justify-center p-4">
+  <div class="modal-card w-full max-w-md max-h-[88dvh] overflow-y-auto subtle-scroll rounded-[24px] bg-[#16161A] border border-white/10 p-5 flex flex-col gap-4 shadow-2xl">
+    <div class="flex items-center justify-between">
+      <h2 class="text-[16px] font-bold tracking-tight text-white">Settings</h2>
+      <button id="btnCloseModalTop" aria-label="Close" class="w-7 h-7 rounded-full bg-white/10 text-zinc-300 text-xs flex items-center justify-center">✕</button>
+    </div>
+
+    <div class="flex flex-col gap-3">
+      <div class="flex flex-col gap-1">
+        <label for="inpUrl" class="text-[11px] font-medium text-zinc-400">Apps Script /exec Endpoint</label>
+        <input id="inpUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="modal-input w-full h-10 rounded-xl bg-black/60 border border-white/10 px-3 text-[12.5px] text-white placeholder-zinc-600 focus:outline-none focus:border-iosBlue" />
+      </div>
+
+      <div class="grid grid-cols-2 gap-2.5">
+        <div class="flex flex-col gap-1">
+          <label for="inpKey" class="text-[11px] font-medium text-zinc-400">Secret PIN</label>
+          <input id="inpKey" type="text" placeholder="3977" class="modal-input w-full h-10 rounded-xl bg-black/60 border border-white/10 px-3 text-[12.5px] text-white focus:outline-none focus:border-iosBlue" />
+        </div>
+        <div class="flex flex-col gap-1">
+          <label for="inpMaxSpeed" class="text-[11px] font-medium text-zinc-400">Max Limit (km/h)</label>
+          <input id="inpMaxSpeed" type="number" min="30" max="160" step="5" value="80" class="modal-input w-full h-10 rounded-xl bg-black/60 border border-white/10 px-3 text-[12.5px] text-white focus:outline-none focus:border-iosBlue" />
+        </div>
+      </div>
+
+      <div class="flex flex-col gap-1">
+        <label for="inpPoll" class="text-[11px] font-medium text-zinc-400">Polling Interval</label>
+        <select id="inpPoll" class="modal-input w-full h-10 rounded-xl bg-black/60 border border-white/10 px-3 text-[12.5px] text-white focus:outline-none focus:border-iosBlue">
+          <option value="10000">Every 10 seconds (Live)</option>
+          <option value="20000">Every 20 seconds (Balanced)</option>
+          <option value="30000">Every 30 seconds (Low Data)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="modal-section rounded-2xl bg-black/40 border border-white/[0.07] divide-y divide-white/[0.07]">
+      <div class="px-3.5 py-2.5 flex items-center justify-between">
+        <span class="text-[12.5px] font-medium text-zinc-200">Engine Start / Stop Alerts</span>
+        <label class="ios-switch"><input id="chkEngAlert" type="checkbox" checked /><span class="ios-slider"></span></label>
+      </div>
+      <div class="px-3.5 py-2.5 flex items-center justify-between">
+        <span class="text-[12.5px] font-medium text-zinc-200">Speed Limit Alerts</span>
+        <label class="ios-switch"><input id="chkSpeedAlert" type="checkbox" checked /><span class="ios-slider"></span></label>
+      </div>
+      <div class="px-3.5 py-2.5 flex items-center justify-between">
+        <span class="text-[12.5px] font-medium text-zinc-200">Sound &amp; Haptics</span>
+        <label class="ios-switch"><input id="chkSoundAlert" type="checkbox" checked /><span class="ios-slider"></span></label>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+      <div class="flex gap-2">
+        <button id="btnTestAlert" class="px-3 h-9 rounded-full bg-white/[0.08] text-[12px] font-medium text-zinc-200">Test</button>
+        <button id="btnLoadDemo" class="px-3 h-9 rounded-full bg-white/[0.08] text-[12px] font-medium text-zinc-200">Demo</button>
+      </div>
+      <button id="btnSaveSettings" class="px-5 h-9 rounded-full bg-iosBlue text-white keep-white text-[12.5px] font-semibold">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== DETAILED TRIP REPORT MODAL ==================== -->
+<div id="reportModal" class="hidden fixed inset-0 z-[3000] bg-black/70 backdrop-blur-md items-center justify-center p-4">
+  <div class="modal-card w-full max-w-lg max-h-[88dvh] overflow-y-auto subtle-scroll rounded-[24px] bg-[#16161A] border border-white/10 p-5 flex flex-col gap-4 shadow-2xl">
+<!-- ... existing code ... -->
+    <!-- Pane A: Chronological Drive Legs & Breaks -->
+    <div id="repPaneTimeline" class="flex flex-col gap-2">
+      <div class="flex items-center justify-between text-[11px] font-semibold text-zinc-400">
+        <span>Journey Breakdown (Stops &gt; 15 min)</span>
+        <span id="repLegCount" class="text-zinc-500">0 legs</span>
+      </div>
+      <div id="repTimelineList" class="flex flex-col gap-2 max-h-[250px] overflow-y-auto subtle-scroll">
+        <div class="rounded-2xl bg-white/[0.03] border border-white/[0.06] py-6 text-center text-[11.5px] text-zinc-500">No drive legs or breaks recorded for this date.</div>
+      </div>
+    </div>
+<!-- ... existing code ... -->
+    <div class="flex items-center justify-end gap-2 pt-1">
+      <button id="btnExportCsv" class="px-4 h-9 rounded-full bg-white/[0.08] text-[12px] font-semibold text-white">Export CSV</button>
+      <button id="btnCloseReport2" class="px-5 h-9 rounded-full bg-iosBlue text-white keep-white text-[12px] font-semibold">Done</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ==================== PERSISTENT STATE ====================
+  const LS_URL        = "brio_tracker_url";
+  const LS_KEY        = "brio_tracker_key";
+  const LS_POLL       = "brio_tracker_poll";
+  const LS_MAXSPD     = "brio_tracker_maxspd";
+  const LS_ENGALT     = "brio_tracker_engalt";
+  const LS_SPDALT     = "brio_tracker_spdalt";
+  const LS_SNDALT     = "brio_tracker_sndalt";
+  const LS_ALERTS     = "brio_tracker_alertlog";
+  const LS_OSM_GRID   = "brio_osm_grid_cache_v1";
+  const LS_NIGHT_RED  = "brio_night_red_mode";
+  const LS_LIGHT_MODE = "brio_light_mode";
+  const LS_PLACES     = "brio_place_cache_v1";
+
+  let apiUrl       = localStorage.getItem(LS_URL) || "";
+  let apiKey       = localStorage.getItem(LS_KEY) || "";
+  let pollMs       = parseInt(localStorage.getItem(LS_POLL) || "10000", 10);
+  let customMaxSpd = parseInt(localStorage.getItem(LS_MAXSPD) || "80", 10);
+  let engAlertOn   = localStorage.getItem(LS_ENGALT) !== "0";
+  let spdAlertOn   = localStorage.getItem(LS_SPDALT) !== "0";
+  let soundAlertOn = localStorage.getItem(LS_SNDALT) !== "0";
+  let nightRedOn   = localStorage.getItem(LS_NIGHT_RED) === "1";
+  let lightModeOn  = localStorage.getItem(LS_LIGHT_MODE) === "1";
+// ... existing code ...
+  // Map & Camera State
+  let is3dCamera = true;
+  let showRouteMode = false;
+  let followCar = true;
+  let snapRoadEnabled = false;
+  let lastSnapKey = "";
+  let lastSnapCount = 0;
+  let snapInFlight = false;
+  let snappedFeatureCollection = null;
+  let styleIndex = lightModeOn ? 1 : 0;
+  let mapReady = false;
+  let carMarker = null;
+  let carMarkerEl = null;
+// ... existing code ...
+  // ==================== LIGHT MODE & NIGHT RED ====================
+  function updateThemeIcon() {
+    const ico = el("icoTheme");
+    if (!ico) return;
+    // Show Moon icon when in Light Mode (tap for Dark), Sun icon when in Dark Mode (tap for Light)
+    ico.innerHTML = lightModeOn
+      ? '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>'
+      : '<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>';
+  }
+
+  function applyThemeMode(syncMapStyle) {
+    if (lightModeOn && nightRedOn) {
+      nightRedOn = false;
+      localStorage.setItem(LS_NIGHT_RED, "0");
+    }
+    document.body.classList.toggle("light-mode", lightModeOn);
+    document.body.classList.toggle("night-red", nightRedOn);
+    if (el("chkLightMode")) el("chkLightMode").checked = lightModeOn;
+    if (el("chkNightRed")) el("chkNightRed").checked = nightRedOn;
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute("content", lightModeOn ? "#F2F2F7" : "#000000");
+    updateThemeIcon();
+
+    if (syncMapStyle && map && styleIndex !== 2) {
+      const targetStyle = lightModeOn ? 1 : 0;
+      if (styleIndex !== targetStyle) {
+        styleIndex = targetStyle;
+        mapReady = false;
+        map.setStyle(MAP_STYLES[styleIndex]);
+      }
+    }
+    if (speedChart) {
+      const gridCol = lightModeOn ? "rgba(15, 23, 42, 0.08)" : "rgba(255, 255, 255, 0.05)";
+      const tickCol = lightModeOn ? "#6B7280" : "#71717A";
+      speedChart.options.scales.x.ticks.color = tickCol;
+      speedChart.options.scales.y.ticks.color = tickCol;
+      speedChart.options.scales.y.grid.color = gridCol;
+      speedChart.update("none");
+    }
+  }
+
+  applyThemeMode(false);
+
+  function toggleLightMode(nextVal) {
+    lightModeOn = typeof nextVal === "boolean" ? nextVal : !lightModeOn;
+    localStorage.setItem(LS_LIGHT_MODE, lightModeOn ? "1" : "0");
+    applyThemeMode(true);
+  }
+  el("chkLightMode").addEventListener("change", e => toggleLightMode(e.target.checked));
+  el("btnThemeToggle").addEventListener("click", () => toggleLightMode());
+
+  el("chkNightRed").addEventListener("change", e => {
+    nightRedOn = e.target.checked;
+    if (nightRedOn && lightModeOn) {
+      lightModeOn = false;
+      localStorage.setItem(LS_LIGHT_MODE, "0");
+    }
+    localStorage.setItem(LS_NIGHT_RED, nightRedOn ? "1" : "0");
+    applyThemeMode(true);
+  });
+// ... existing code ...
+    map = new maplibregl.Map({
+      container: "map",
+      style: MAP_STYLES[styleIndex],
+      center: [88.3270, 22.7912],
+      zoom: 15.2,
+      pitch: 56,
+      bearing: 0,
+      antialias: true,
+      maxPitch: 68
+    });
+// ... existing code ...
+  function saveOsmGridEntry(lat, lon, lim, roadName, source) {
+    osmGridCache[osmGridKey(lat, lon)] = { lim, roadName, source, t: Date.now() };
+    const keys = Object.keys(osmGridCache);
+    if (keys.length > 400) {
+      keys.sort((a, b) => (osmGridCache[a].t || 0) - (osmGridCache[b].t || 0));
+      for (let i = 0; i < keys.length - 350; i++) delete osmGridCache[keys[i]];
+    }
+    try { localStorage.setItem(LS_OSM_GRID, JSON.stringify(osmGridCache)); } catch (_) {}
+    el("osmCacheStat").textContent = `OSM: ${Object.keys(osmGridCache).length}`;
+  }
+
+  function resolveSpeedZone(pt) {
+    if (!pt) return { lim: customMaxSpd, zone: "", source: "GLOBAL" };
+    if (pt.lim && pt.lim > 0) return { lim: Math.min(Number(pt.lim), customMaxSpd), zone: pt.zone || "Zone Limit", source: "ZONE" };
+    if (pt.lat >= 21.5 && pt.lat <= 27.3 && pt.lon >= 85.8 && pt.lon <= 89.9) {
+      let best = null, bestDist = WB_ZONE_RADIUS_M + 1;
+      for (let i = 0; i < WB_SPEED_ZONES.length; i++) {
+        const z = WB_SPEED_ZONES[i], d = haversineM(pt.lat, pt.lon, z.lat, z.lon);
+        if (d <= WB_ZONE_RADIUS_M && d < bestDist) { bestDist = d; best = z; }
+      }
+      if (best) return { lim: Math.min(best.lim, customMaxSpd), zone: best.name, source: "ZONE" };
+    }
+    if (Number.isFinite(pt.lat) && Number.isFinite(pt.lon)) {
+      const cached = osmGridCache[osmGridKey(pt.lat, pt.lon)];
+      if (cached && cached.lim > 0) return { lim: Math.min(cached.lim, customMaxSpd), zone: cached.roadName || cached.source, source: cached.source };
+    }
+    return { lim: customMaxSpd, zone: pt.zone || "", source: "GLOBAL" };
+  }
+
+  const osmSpeedCache = { lat: 0, lon: 0, fetchedAt: 0, inFlight: false, limitKmh: null, roadName: "", source: "GLOBAL" };
+  function defaultLimitForOsmHighway(hw) {
+    switch (String(hw || "").toLowerCase()) {
+      case "motorway": return 100; case "trunk": return 80; case "primary": return 60;
+      case "secondary": return 50; case "tertiary": return 40;
+      case "residential": case "unclassified": case "living_street": return 30;
+      default: return null;
+    }
+  }
+  function parseOsmMaxspeedKmh(raw) {
+    if (!raw) return null;
+    const s = String(raw).trim().toLowerCase(), num = parseFloat(s);
+    if (!Number.isFinite(num) || num <= 0) return null;
+    return s.includes("mph") ? Math.round(num * 1.60934) : Math.round(num);
+  }
+
+  async function refreshOsmSpeedLimitIfNeeded(pt) {
+    if (!pt || !Number.isFinite(pt.lat) || !Number.isFinite(pt.lon) || (pt.lim && pt.lim > 0)) return;
+    if (pt.lat >= 21.5 && pt.lat <= 27.3 && pt.lon >= 85.8 && pt.lon <= 89.9) {
+      for (let i = 0; i < WB_SPEED_ZONES.length; i++) {
+        if (haversineM(pt.lat, pt.lon, WB_SPEED_ZONES[i].lat, WB_SPEED_ZONES[i].lon) <= WB_ZONE_RADIUS_M) return;
+      }
+    }
+    const now = Date.now();
+    const movedM = osmSpeedCache.fetchedAt === 0 ? Infinity : haversineM(osmSpeedCache.lat, osmSpeedCache.lon, pt.lat, pt.lon);
+    if (osmSpeedCache.inFlight || (movedM < 150 && (now - osmSpeedCache.fetchedAt) < 15000)) return;
+
+    osmSpeedCache.inFlight = true; osmSpeedCache.lat = pt.lat; osmSpeedCache.lon = pt.lon; osmSpeedCache.fetchedAt = now;
+    const q = `[out:json][timeout:6];way(around:35,${pt.lat.toFixed(5)},${pt.lon.toFixed(5)})[highway][highway!~"^(footway|path|cycleway|steps|service)$"];out tags 5;`;
+    try {
+      const resp = await fetch(`https://overpass-api.de/api/interpreter?data=${encodeURIComponent(q)}`);
+      if (!resp.ok) return;
+      const json = await resp.json();
+      const ways = (json && Array.isArray(json.elements)) ? json.elements : [];
+      const chosen = ways.find(w => w.tags && w.tags.maxspeed) || ways[0];
+      if (chosen && chosen.tags) {
+        const parsed = parseOsmMaxspeedKmh(chosen.tags.maxspeed);
+        const resolved = parsed !== null ? parsed : defaultLimitForOsmHighway(chosen.tags.highway);
+        if (resolved !== null) {
+          const roadNm = chosen.tags.name || chosen.tags.ref || chosen.tags.highway || "OSM Road";
+          const srcTag = parsed !== null ? "OSM LIVE" : "OSM EST";
+          osmSpeedCache.limitKmh = Math.min(resolved, customMaxSpd);
+          osmSpeedCache.roadName = roadNm; osmSpeedCache.source = srcTag;
+          saveOsmGridEntry(pt.lat, pt.lon, osmSpeedCache.limitKmh, roadNm, srcTag);
+          if (latestPoint && latestPoint.t === pt.t) render();
+        }
+      }
+    } catch (_) {}
+    finally { osmSpeedCache.inFlight = false; }
+  }
+
+  function resolveSpeedLimitWithOsm(pt) {
+    const zInfo = resolveSpeedZone(pt);
+    if (zInfo.source === "ZONE") return zInfo;
+    refreshOsmSpeedLimitIfNeeded(pt);
+    if (zInfo.source === "OSM LIVE" || zInfo.source === "OSM EST") return zInfo;
+    if (pt && osmSpeedCache.fetchedAt > 0 && osmSpeedCache.limitKmh !== null && haversineM(pt.lat, pt.lon, osmSpeedCache.lat, osmSpeedCache.lon) <= 600) {
+      return { lim: Math.min(osmSpeedCache.limitKmh, customMaxSpd), zone: osmSpeedCache.roadName || osmSpeedCache.source, source: osmSpeedCache.source };
+    }
+    return zInfo;
+  }
+
+  function classifyViolation(pt) {
+    const spd = Math.round(Number(pt.spd) || 0), zInfo = resolveSpeedZone(pt);
+    if (spd > customMaxSpd) return { kind: "GLOBAL", spd, lim: customMaxSpd, zone: zInfo.zone || "Global Limit" };
+    if (spd > zInfo.lim) return { kind: "ZONE", spd, lim: zInfo.lim, zone: zInfo.zone || "Zone Limit" };
+    return { kind: "NORMAL", spd, lim: zInfo.lim, zone: zInfo.zone || "" };
+  }
+
+  function buildViolationTrackSegments(pts) {
+    const segments = [];
+    if (!pts || pts.length < 2) return segments;
+    let cur = null;
+    for (let i = 1; i < pts.length; i++) {
+      const prev = pts[i - 1], curr = pts[i];
+      if ((curr.t - prev.t) / 1000 > 300) { if (cur) { segments.push(cur); cur = null; } continue; }
+      const vCurr = classifyViolation(curr), vPrev = classifyViolation(prev);
+      let segKind = "NORMAL", segInfo = vCurr;
+      if (vCurr.kind === "GLOBAL" || vPrev.kind === "GLOBAL") { segKind = "GLOBAL"; segInfo = (vCurr.kind === "GLOBAL") ? vCurr : vPrev; }
+      else if (vCurr.kind === "ZONE" || vPrev.kind === "ZONE") { segKind = "ZONE"; segInfo = (vCurr.kind === "ZONE") ? vCurr : vPrev; }
+      if (segKind !== "NORMAL") {
+        if (cur && cur.kind === segKind) {
+          cur.coords.push([curr.lon, curr.lat]); cur.endT = curr.t;
+          if (segInfo.spd > cur.peakSpd) { cur.peakSpd = segInfo.spd; cur.lim = segInfo.lim; cur.zone = segInfo.zone || cur.zone; }
+        } else {
+          if (cur) segments.push(cur);
+          cur = { kind: segKind, coords: [[prev.lon, prev.lat], [curr.lon, curr.lat]], startT: prev.t, endT: curr.t, peakSpd: segInfo.spd, lim: segInfo.lim, zone: segInfo.zone || (segKind === "GLOBAL" ? "Global Limit" : "Zone Limit") };
+        }
+      } else if (cur) { segments.push(cur); cur = null; }
+    }
+    if (cur) segments.push(cur);
+    return segments;
+  }
+
+  function evaluateLiveAlerts(pt) {
+    if (!pt) return;
+    const isFresh = demoMode || (Date.now() - pt.t < 90_000);
+    const zInfo = resolveSpeedLimitWithOsm(pt);
+    const activeLim = zInfo.lim;
+    const spd = Math.round(Number(pt.spd) || 0);
+    const comp = compensateLiveState(pt, allPoints);
+    const engNow = comp.engOn;
+    const isSignalGap = (comp.statusText === "NO SIGNAL");
+
+    if (pt.t > lastSeenTs && isFresh) {
+      if (engAlertOn) {
+        const now = Date.now();
+        const explicitStart = (pt.ev === "ENG_START");
+        const realStateFlip = (prevEngineState === false && engNow === true && !isSignalGap);
+        if ((explicitStart || (realStateFlip && spd < 15)) && (now - lastEngStartNotifyMs > 10 * 60_000)) {
+          lastEngStartNotifyMs = now;
+          const srcTxt = pt.src || (pt.rpm !== null ? "OBD+GPS" : "GPS");
+          const coolTxt = pt.cool !== null ? ` · Coolant ${pt.cool}°C` : "";
+          pushAlert("engine", "Honda Brio Engine Started", `Detected via ${srcTxt}${coolTxt}`, pt.t);
+        } else if (pt.ev === "ENG_STOP" || (prevEngineState === true && engNow === false && !isSignalGap)) {
+          pushAlert("engine", "Honda Brio Engine Stopped", `Parked at ${pt.lat.toFixed(4)}, ${pt.lon.toFixed(4)}`, pt.t);
+        }
+      }
+      if (spdAlertOn && (pt.ev === "OVERSPEED" || spd > activeLim)) {
+        const now = Date.now();
+        if (now - lastOverspeedNotifyMs > 45_000) {
+          lastOverspeedNotifyMs = now;
+          const zoneTxt = zInfo.zone ? ` · ${zInfo.zone}` : "";
+          pushAlert("overspeed", `Speed Limit Exceeded (${spd} km/h)`, `Limit ${activeLim} km/h${zoneTxt} · Gear ${pt.gear || "N"}`, pt.t);
+        }
+      }
+      lastSeenTs = pt.t;
+    }
+    if (!isSignalGap) prevEngineState = engNow;
+  }
+
+  function cleanRoutePoints(rawPts) {
+    if (!rawPts || !rawPts.length) return { points: [], distKm: 0 };
+    const cleaned = [];
+    let estLat = rawPts[0].lat, estLon = rawPts[0].lon, variance = 144, lastT = rawPts[0].t;
+    let anchorLat = estLat, anchorLon = estLon, parked = (Number(rawPts[0].spd) || 0) < 4, totalM = 0;
+    cleaned.push({ ...rawPts[0], lat: estLat, lon: estLon });
+    for (let i = 1; i < rawPts.length; i++) {
+      const p = rawPts[i], dtSec = Math.max(1, (p.t - lastT) / 1000), rawJump = haversineM(estLat, estLon, p.lat, p.lon), spdKmh = Number(p.spd) || 0;
+      if (dtSec < 120 && (rawJump / dtSec) > 48 && rawJump > 80) continue;
+      if (dtSec > 300) { estLat = p.lat; estLon = p.lon; anchorLat = p.lat; anchorLon = p.lon; variance = 144; lastT = p.t; parked = spdKmh < 4; cleaned.push({ ...p, lat: estLat, lon: estLon }); continue; }
+      const distAnchor = haversineM(anchorLat, anchorLon, p.lat, p.lon);
+      if (spdKmh < 4 && distAnchor < 22) { parked = true; lastT = p.t; continue; }
+      if (parked && spdKmh < 5 && distAnchor < 28) { lastT = p.t; continue; }
+      parked = false;
+      const prevLat = estLat, prevLon = estLon;
+      const qMps = Math.max(2.5, Math.min(18, (spdKmh / 3.6) * 0.45));
+      variance += Math.min(30, dtSec) * qMps * qMps;
+      const k = variance / (variance + 100);
+      estLat += k * (p.lat - estLat); estLon += k * (p.lon - estLon);
+      variance = (1 - k) * variance; lastT = p.t; anchorLat = estLat; anchorLon = estLon;
+      const stepM = haversineM(prevLat, prevLon, estLat, estLon);
+      if (stepM >= 4 && stepM < 2500) { totalM += stepM; cleaned.push({ ...p, lat: estLat, lon: estLon }); }
+    }
+    return { points: cleaned, distKm: totalM / 1000 };
+  }
+
+  function splitIntoTrips(pts) {
+    const trips = [];
+    if (!pts || pts.length < 2) return trips;
+    let cur = [pts[0]];
+    for (let i = 1; i < pts.length; i++) {
+      const prev = pts[i - 1], curr = pts[i];
+      const dtSec = (curr.t - prev.t) / 1000;
+      const distM = haversineM(prev.lat, prev.lon, curr.lat, curr.lon);
+      if (dtSec > 300 || distM > 1500) {
+        if (cur.length >= 2) trips.push(cur);
+        cur = [curr];
+      } else {
+        cur.push(curr);
+      }
+    }
+    if (cur.length >= 2) trips.push(cur);
+    return trips;
+  }
+
+  function buildRawRouteFeatureCollection(pts, color) {
+    const features = splitIntoTrips(pts).map(trip => ({
+      type: "Feature",
+      properties: { color },
+      geometry: { type: "LineString", coordinates: trip.map(p => [p.lon, p.lat]) }
+    }));
+    return { type: "FeatureCollection", features };
+  }
+
+  async function requestOsrmRoadSnap(pts, key) {
+    if (!pts || pts.length < 2 || snapInFlight) return null;
+    snapInFlight = true;
+    try {
+      const trips = splitIntoTrips(pts);
+      const features = [];
+      let matchedAny = false;
+      for (const trip of trips) {
+        const chunkSize = 75;
+        for (let start = 0; start < trip.length; start += (chunkSize - 1)) {
+          const chunk = trip.slice(start, Math.min(trip.length, start + chunkSize));
+          if (chunk.length < 2) continue;
+          const coords = chunk.map(p => `${p.lon.toFixed(5)},${p.lat.toFixed(5)}`).join(";");
+          const radiuses = chunk.map(() => "45").join(";");
+          const timestamps = chunk.map(p => Math.floor(p.t / 1000)).join(";");
+          const url = `https://router.project-osrm.org/match/v1/driving/${coords}?overview=full&geometries=geojson&radiuses=${radiuses}&timestamps=${timestamps}&tidy=true&gaps=split`;
+          try {
+            const res = await fetch(url);
+            const data = await res.json();
+            if (data && data.code === "Ok" && Array.isArray(data.matchings) && data.matchings.length > 0) {
+              matchedAny = true;
+              data.matchings.forEach(m => {
+                if (m.geometry && m.geometry.coordinates && m.geometry.coordinates.length > 1) {
+                  features.push({ type: "Feature", properties: { color: "#30D158" }, geometry: { type: "LineString", coordinates: m.geometry.coordinates } });
+                }
+              });
+            } else {
+              features.push({ type: "Feature", properties: { color: "#0A84FF" }, geometry: { type: "LineString", coordinates: chunk.map(p => [p.lon, p.lat]) } });
+            }
+          } catch (_) {
+            features.push({ type: "Feature", properties: { color: "#0A84FF" }, geometry: { type: "LineString", coordinates: chunk.map(p => [p.lon, p.lat]) } });
+          }
+        }
+      }
+      if (features.length > 0 && matchedAny) {
+        lastSnapKey = key;
+        lastSnapCount = pts.length;
+        snappedFeatureCollection = { type: "FeatureCollection", features };
+        return snappedFeatureCollection;
+      }
+    } finally {
+      snapInFlight = false;
+    }
+    return null;
+  }
+
+  // Reverse-geocode break locations cleanly via OSM Nominatim with localStorage cache
+// ... existing code ...
+    el("dayPills").innerHTML = days.map(d => {
+      const active = d === selectedDay;
+      const info = formatDayDisplay(d);
+      const count = d === "ALL" ? points.length : points.filter(p => p.day === d).length;
+      const cls = active
+        ? "day-pill-active bg-white text-black border-white shadow-sm"
+        : "bg-white/[0.06] text-zinc-300 border-white/[0.08] hover:bg-white/[0.11]";
+      const subCls = active ? "day-pill-top text-zinc-600" : "text-zinc-500";
+      return `<button data-day="${d}" class="day-pill shrink-0 min-w-[66px] px-3 py-1.5 rounded-xl border flex flex-col items-center justify-center transition active:scale-95 ${cls}">
+        <span class="text-[9px] font-bold tracking-wider leading-none ${subCls}">${info.top}</span>
+        <span class="text-[12px] font-semibold leading-tight mt-1 whitespace-nowrap">${info.bottom}</span>
+        ${count === 0 && d !== "ALL" ? `<span class="text-[8px] ${subCls} mt-0.5">No trip</span>` : ""}
+      </button>`;
+    }).join("");
+// ... existing code ...
+  function buildTripReport(rawPts, cleanedRes) {
+    const pts = cleanedRes.points || [], overspeedEvents = [];
+    let driveSec = 0, idleSec = 0, maxSpd = 0, moveSpdSum = 0, moveSpdCount = 0;
+    let maxRpm = null, maxCool = null, kmplSum = 0, kmplCount = 0, osTotalSec = 0, peakExcess = 0, activeOs = null;
+
+    // Detect Breaks (time gap > 15 min OR continuous stationary < 3 km/h for > 15 min) and Drive Legs
+    const BREAK_MIN_SEC = 900;
+    const breaks = [];
+    const legs = [];
+    let curLeg = null;
+    let statStartIdx = -1;
+
+    function closeLeg() {
+      if (curLeg && (curLeg.distM >= 150 || curLeg.durSec >= 60)) {
+        curLeg.distKm = curLeg.distM / 1000;
+        curLeg.avgSpd = curLeg.spdCount ? Math.round(curLeg.spdSum / curLeg.spdCount) : 0;
+        legs.push(curLeg);
+      }
+      curLeg = null;
+    }
+
+    for (let i = 0; i < rawPts.length; i++) {
+      const p = rawPts[i], spd = Math.round(Number(p.spd) || 0), zInfo = resolveSpeedZone(p), lim = zInfo.lim;
+      const prev = i > 0 ? rawPts[i - 1] : null;
+      const dtSec = prev ? Math.max(0, (p.t - prev.t) / 1000) : 0;
+      const stepM = prev ? haversineM(prev.lat, prev.lon, p.lat, p.lon) : 0;
+
+      // 1. Detect ignition-off / parked gap > 15 min
+      if (prev && dtSec > BREAK_MIN_SEC) {
+        statStartIdx = -1;
+        closeLeg();
+        const bz = resolveSpeedZone(prev);
+        breaks.push({
+          kind: "Parked Break",
+          startT: prev.t,
+          endT: p.t,
+          durSec: dtSec,
+          lat: prev.lat,
+          lon: prev.lon,
+          zone: bz.zone || ""
+        });
+      } else if (prev) {
+        // 2. Detect stationary break > 15 min while head unit stayed awake
+        if (spd < 3) {
+          if (statStartIdx === -1) statStartIdx = i - 1;
+        } else {
+          if (statStartIdx !== -1) {
+            const sp = rawPts[statStartIdx];
+            const statDur = (prev.t - sp.t) / 1000;
+            if (statDur > BREAK_MIN_SEC && haversineM(sp.lat, sp.lon, prev.lat, prev.lon) <= 60) {
+              closeLeg();
+              const bz = resolveSpeedZone(sp);
+              breaks.push({
+                kind: "Stop / Break",
+                startT: sp.t,
+                endT: prev.t,
+                durSec: statDur,
+                lat: sp.lat,
+                lon: sp.lon,
+                zone: bz.zone || ""
+              });
+            }
+            statStartIdx = -1;
+          }
+        }
+      }
+// ... existing code ...
+    if (statStartIdx !== -1 && rawPts.length > 1) {
+      const sp = rawPts[statStartIdx], ep = rawPts[rawPts.length - 1];
+      const statDur = (ep.t - sp.t) / 1000;
+      if (statDur > BREAK_MIN_SEC) {
+        const bz = resolveSpeedZone(sp);
+        breaks.push({ kind: "Parked / Stop", startT: sp.t, endT: ep.t, durSec: statDur, lat: sp.lat, lon: sp.lon, zone: bz.zone || "" });
+      }
+    }
+// ... existing code ...
+            <button class="btn-locate-break px-3 py-1 rounded-full bg-iosBlue text-white keep-white text-[11px] font-semibold shrink-0 active:scale-95 transition" data-lat="${item.lat}" data-lon="${item.lon}" data-title="Break #${item.breakNum} (${formatDuration(item.durSec)})" data-span="${sTm} – ${eTm}" data-placeid="${placeId}">Locate</button>
+// ... existing code ...
+    const coords = [
+      [22.7912, 88.3270, 0,  "N",  48, 0,    false, 40, "GT Road Baidyabati", "OBD+GPS", "", -1800],
+      [22.7932, 88.3260, 26, "2",  58, 1780, true,  40, "GT Road Baidyabati", "OBD+GPS", "ENG_START", -1780],
+      [22.7955, 88.3248, 38, "3",  66, 2050, true,  40, "GT Road Baidyabati", "OBD+GPS", "", -1750],
+      [22.7982, 88.3232, 52, "3",  74, 2240, true,  60, "NH19 Serampore Crossing", "OBD+GPS", "", -1720],
+      [22.8012, 88.3216, 66, "4",  82, 2410, true,  60, "NH19 Serampore Crossing", "OBD+GPS", "", -1680],
+      // Simulated 18-minute break (> 15 min) at Serampore Crossing
+      [22.8012, 88.3216, 0,  "N",  72, 0,    false, 60, "NH19 Serampore Crossing", "OBD+GPS", "", -600],
+      [22.8045, 88.3198, 72, "4",  86, 2520, true,  60, "NH19 Serampore Crossing", "OBD+GPS", "OVERSPEED", -30],
+      [22.8080, 88.3182, 68, "4",  88, 2390, true,  80, "NH19 Singur Stretch", "OBD+GPS", "", -15],
+      [22.8118, 88.3168, 74, "D4", 88, 2460, true,  80, "NH19 Singur Stretch", "OBD+GPS", "", 0]
+    ];
+// ... existing code ...
