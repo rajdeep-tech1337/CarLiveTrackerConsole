@@ -450,7 +450,7 @@
     <div class="px-4 pb-2.5 shrink-0">
       <div id="segControl" class="relative grid grid-cols-4 p-1 rounded-[13px] bg-white/[0.06] border border-white/[0.06]">
         <div id="segPillSlider" class="seg-pill-slider"></div>
-        <button data-tab="paneOverview" data-idx="0" class="seg-btn relative z-10 py-1.5 rounded-[10px] text-[11.5px] font-semibold text-white transition-colors">Live</button>
+        <button id="tabBtnOverview" data-tab="paneOverview" data-idx="0" class="seg-btn relative z-10 py-1.5 rounded-[10px] text-[11.5px] font-semibold text-white transition-colors truncate px-1">Live</button>
         <button data-tab="paneChart" data-idx="1" class="seg-btn relative z-10 py-1.5 rounded-[10px] text-[11.5px] font-medium text-zinc-400 hover:text-zinc-200 transition-colors">Chart</button>
         <button data-tab="paneAlerts" data-idx="2" class="seg-btn relative z-10 py-1.5 rounded-[10px] text-[11.5px] font-medium text-zinc-400 hover:text-zinc-200 inline-flex items-center justify-center gap-1 transition-colors">
           Alerts <span id="alertBadge" class="hidden w-4 h-4 rounded-full bg-iosRed text-white keep-white text-[9px] font-bold items-center justify-center">0</span>
@@ -1378,11 +1378,27 @@
     else if (selectedDay !== "ALL" && !daySet.has(selectedDay)) selectedDay = TODAY_KEY;
     const days = [...sortedDays, "ALL"], activeChip = formatDayChip(selectedDay);
     if (el("selectedDayLabel")) el("selectedDayLabel").textContent = selectedDay === "ALL" ? "All 5 Days" : `${activeChip.top} · ${activeChip.main}`;
+    const overviewTabBtn = el("tabBtnOverview");
+    if (overviewTabBtn) {
+      overviewTabBtn.textContent = selectedDay === TODAY_KEY ? "Live" : (selectedDay === "ALL" ? "5 Days" : (selectedDay === YEST_KEY ? "Yest" : activeChip.main));
+    }
     el("dayPills").innerHTML = days.map(d => {
       const on = d === selectedDay, chip = formatDayChip(d), hasData = (d === "ALL" ? points.length : points.filter(p => p.day === d).length) > 0;
       return `<button data-day="${d}" class="day-pill shrink-0 min-w-[62px] px-2.5 py-1.5 rounded-xl border flex flex-col items-center justify-center transition ${on ? "day-pill-active bg-white text-black border-white shadow-sm" : "bg-white/[0.06] text-zinc-300 border-white/[0.08] hover:bg-white/[0.11]"}"><span class="day-pill-top text-[8.5px] font-bold tracking-wider ${on ? "text-zinc-600" : "text-zinc-500"}">${chip.top}</span><span class="text-[11.5px] font-semibold leading-tight mt-0.5 whitespace-nowrap">${chip.main}</span><span class="w-1 h-1 rounded-full mt-1 ${hasData ? (on ? "bg-iosBlue" : "bg-iosGreen") : "bg-transparent"}"></span></button>`;
     }).join("");
-    el("dayPills").querySelectorAll(".day-pill").forEach(btn => btn.addEventListener("click", () => { userPickedDay = true; selectedDay = btn.dataset.day; showRouteMode = true; el("btnRouteToggle").classList.add("text-iosBlue"); followCar = false; updateFollowBtnUi(); snappedSegments = null; lastSnapKey = ""; renderDayPills(allPoints); render(true); }));
+    el("dayPills").querySelectorAll(".day-pill").forEach(btn => btn.addEventListener("click", () => {
+      userPickedDay = true;
+      selectedDay = btn.dataset.day;
+      showRouteMode = true;
+      el("btnRouteToggle").classList.add("text-iosBlue");
+      followCar = false;
+      updateFollowBtnUi();
+      snappedSegments = null;
+      lastSnapKey = "";
+      renderDayPills(allPoints);
+      render(true);
+      activateTab("paneOverview");
+    }));
   }
   el("btnJumpToday").addEventListener("click", () => { userPickedDay = true; selectedDay = TODAY_KEY; snappedSegments = null; lastSnapKey = ""; renderDayPills(allPoints); render(true); });
 
@@ -1548,12 +1564,12 @@
     if (!apiUrl) { el("setupBanner").classList.remove("hidden"); return; }
     el("setupBanner").classList.add("hidden"); demoMode = false;
     try {
-      const base = apiUrl.trim(), url = base + (base.includes("?") ? "&" : "?") + "days=5" + (apiKey ? "&key=" + encodeURIComponent(apiKey.trim()) : "") + "&_t=" + Date.now();
+      const base = apiUrl.trim(), url = base + (base.includes("?") ? "&" : "?") + "days=14" + (apiKey ? "&key=" + encodeURIComponent(apiKey.trim()) : "") + "&_t=" + Date.now();
       const res = await fetch(url, { method: "GET", redirect: "follow" });
       let data; try { data = JSON.parse(await res.text()); } catch (_) { el("statusText").textContent = "ACCESS ERR"; el("lastUpdated").textContent = "Set Apps Script access to Anyone"; return; }
       if (!data.ok) { el("statusText").textContent = "AUTH ERR"; el("lastUpdated").textContent = data.error || "Check secret PIN"; return; }
-      allPoints = (data.points || []).filter(p => !isNaN(p.lat) && !isNaN(p.lon)).map(p => ({ ...p, day: toLocalDayKey(p.t) }));
-      latestPoint = data.latest ? { ...data.latest, day: toLocalDayKey(data.latest.t) } : (allPoints.length ? allPoints[allPoints.length - 1] : null);
+      allPoints = (data.points || []).filter(p => !isNaN(p.lat) && !isNaN(p.lon)).map(p => ({ ...p, day: toLocalDayKey(p.t) || (p.day ? String(p.day).slice(0, 10) : "") }));
+      latestPoint = data.latest ? { ...data.latest, day: toLocalDayKey(data.latest.t) || (data.latest.day ? String(data.latest.day).slice(0, 10) : "") } : (allPoints.length ? allPoints[allPoints.length - 1] : null);
       renderDayPills(allPoints);
       if (!latestPoint) { el("statusText").textContent = "READY"; el("lastUpdated").textContent = "Connected · Waiting for GPS"; return; }
       render();
