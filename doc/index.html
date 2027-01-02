@@ -368,13 +368,40 @@
       #inspectorSheet.sheet-full { height: 84dvh; }
     }
     @media (min-width: 768px) {
+      :root { --sheet-w: 376px; }
       #inspectorSheet {
         position: fixed;
         top: calc(16px + env(safe-area-inset-top, 0px));
         left: calc(16px + env(safe-area-inset-left, 0px));
         bottom: calc(16px + env(safe-area-inset-bottom, 0px));
-        width: 376px;
+        width: var(--sheet-w);
         border-radius: 24px;
+      }
+      #floatingLegend {
+        top: calc(16px + env(safe-area-inset-top, 0px));
+        left: calc(var(--sheet-w) + 32px + env(safe-area-inset-left, 0px));
+      }
+      #mapControlsWrap {
+        top: calc(16px + env(safe-area-inset-top, 0px)) !important;
+        right: calc(16px + env(safe-area-inset-right, 0px)) !important;
+      }
+      #replayDock {
+        left: calc(50% + (var(--sheet-w) + env(safe-area-inset-left, 0px)) / 2) !important;
+      }
+    }
+    @media (min-width: 768px) and (max-height: 500px) {
+      :root { --sheet-w: 320px; }
+      #inspectorSheet {
+        top: calc(10px + env(safe-area-inset-top, 0px));
+        bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+        width: 320px;
+      }
+      #floatingLegend {
+        top: calc(10px + env(safe-area-inset-top, 0px));
+        left: calc(352px + env(safe-area-inset-left, 0px));
+      }
+      #mapControlsWrap {
+        top: calc(10px + env(safe-area-inset-top, 0px)) !important;
       }
     }
 
@@ -494,14 +521,14 @@
   </div>
 
   <!-- ALWAYS-VISIBLE FLOATING ROUTE & VIOLATION LEGEND PILL -->
-  <div id="floatingLegend" class="fixed top-[calc(70px+env(safe-area-inset-top,0px))] left-3 md:top-[calc(16px+env(safe-area-inset-top,0px))] md:left-[408px] z-20 material-glass rounded-full px-3 py-1.5 flex items-center gap-3 text-[10.5px] font-medium text-zinc-300">
+  <div id="floatingLegend" class="fixed top-[calc(70px+env(safe-area-inset-top,0px))] left-[calc(12px+env(safe-area-inset-left,0px))] z-20 material-glass rounded-full px-3 py-1.5 flex items-center gap-3 text-[10.5px] font-medium text-zinc-300">
     <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-1.5 rounded-full bg-iosBlue"></span>Normal</span>
     <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-1.5 rounded-full bg-iosYellow"></span>Zone</span>
     <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-1.5 rounded-full bg-iosRed"></span>Global</span>
   </div>
 
   <!-- UNIFIED TOP-RIGHT APPLE MAPS CONTROL CAPSULE -->
-  <div class="fixed top-[calc(12px+env(safe-area-inset-top,0px))] right-3 md:top-[calc(16px+env(safe-area-inset-top,0px))] md:right-4 z-20 flex flex-col gap-2.5">
+  <div id="mapControlsWrap" class="fixed top-[calc(12px+env(safe-area-inset-top,0px))] right-[calc(12px+env(safe-area-inset-right,0px))] z-20 flex flex-col gap-2.5">
     <div class="material-glass rounded-2xl flex flex-col divide-y divide-white/10 overflow-hidden w-[42px]">
       <button id="btnPitchMode" title="Toggle 3D / 2D" class="h-[40px] flex items-center justify-center text-[11px] font-bold text-iosBlue hover:bg-white/10 active:scale-95 transition">3D</button>
       <button id="btnFollow" title="Recenter & Follow" class="h-[40px] flex items-center justify-center text-iosBlue hover:bg-white/10 active:scale-95 transition">
@@ -1207,7 +1234,9 @@
     if (!map || !mapReady) return;
     try {
       if (window.innerWidth >= 768) {
-        map.setPadding({ top: 40, bottom: 40, left: 400, right: 68 });
+        const sheetEl = el("inspectorSheet");
+        const leftPad = sheetEl ? Math.round(sheetEl.getBoundingClientRect().right + 16) : 400;
+        map.setPadding({ top: 52, bottom: 32, left: leftPad, right: 72 });
       } else {
         const bot = sheetState === 0 ? 150 : (sheetState === 2 ? Math.round(window.innerHeight * 0.65) : Math.round(window.innerHeight * 0.45));
         map.setPadding({ top: 96, bottom: bot, left: 16, right: 56 });
@@ -2575,54 +2604,54 @@
     if (!snapRoadEnabled) { snappedSegments = null; lastSnapKey = ""; }
     if (snapRoadEnabled && !showRouteMode) { showRouteMode = true; el("btnRouteToggle").classList.add("text-iosBlue"); }
     render();
-  });
-
-  el("btnRefresh").addEventListener("click", () => demoMode ? loadDemoData() : fetchLive());
-  el("btnGpx").addEventListener("click", exportGpx);
-  el("btnOpenReport").addEventListener("click", () => { renderReportModal(); el("reportModal").classList.remove("hidden"); el("reportModal").classList.add("flex"); });
-  el("btnCloseReport").addEventListener("click", () => { el("reportModal").classList.add("hidden"); el("reportModal").classList.remove("flex"); });
-  el("btnCloseReport2").addEventListener("click", () => { el("reportModal").classList.add("hidden"); el("reportModal").classList.remove("flex"); });
-  el("btnExportCsv").addEventListener("click", exportReportCsv);
-
-  el("btnSettings").addEventListener("click", () => {
-    el("inpUrl").value = apiUrl; el("inpKey").value = apiKey;
-    el("inpMaxSpeed").value = String(customMaxSpd); el("inpPoll").value = String(pollMs);
-    el("chkEngAlert").checked = engAlertOn; el("chkSpeedAlert").checked = spdAlertOn; el("chkSoundAlert").checked = soundAlertOn;
-    el("settingsModal").classList.remove("hidden"); el("settingsModal").classList.add("flex");
-  });
-  el("btnCloseModal").addEventListener("click", () => { el("settingsModal").classList.add("hidden"); el("settingsModal").classList.remove("flex"); });
-  el("btnLoadDemo").addEventListener("click", () => { el("settingsModal").classList.add("hidden"); el("settingsModal").classList.remove("flex"); loadDemoData(); });
-  el("btnDemoQuick").addEventListener("click", loadDemoData);
-  el("btnTestAlert").addEventListener("click", async () => {
-    if ("Notification" in window && Notification.permission === "default") { try { await Notification.requestPermission(); } catch (_) {} }
-    pushAlert("overspeed", "Test Speed Alert", "Notifications, chime, and haptics are active.", Date.now());
-    syncAlertBtn();
-  });
-  el("btnSaveSettings").addEventListener("click", async () => {
-    if ("Notification" in window && Notification.permission === "default" && (el("chkEngAlert").checked || el("chkSpeedAlert").checked)) {
-      try { await Notification.requestPermission(); } catch (_) {}
+  function syncFloatingLegendPosition() {
+    const legendEl = el("floatingLegend");
+    const sheetEl = el("inspectorSheet");
+    if (!legendEl || !sheetEl) return;
+    if (window.innerWidth >= 768) {
+      const rect = sheetEl.getBoundingClientRect();
+      legendEl.style.left = `${Math.round(rect.right + 12)}px`;
+      legendEl.style.top = `${Math.round(rect.top)}px`;
+    } else {
+      legendEl.style.left = "";
+      legendEl.style.top = "";
     }
-    apiUrl = el("inpUrl").value.trim(); apiKey = el("inpKey").value.trim();
-    customMaxSpd = Math.max(30, Math.min(160, parseInt(el("inpMaxSpeed").value, 10) || 80));
-    pollMs = parseInt(el("inpPoll").value, 10) || 10000;
-    engAlertOn = el("chkEngAlert").checked; spdAlertOn = el("chkSpeedAlert").checked; soundAlertOn = el("chkSoundAlert").checked;
-    localStorage.setItem(LS_URL, apiUrl); localStorage.setItem(LS_KEY, apiKey);
-    localStorage.setItem(LS_MAXSPD, String(customMaxSpd)); localStorage.setItem(LS_POLL, String(pollMs));
-    localStorage.setItem(LS_ENGALT, engAlertOn ? "1" : "0"); localStorage.setItem(LS_SPDALT, spdAlertOn ? "1" : "0"); localStorage.setItem(LS_SNDALT, soundAlertOn ? "1" : "0");
-    el("settingsModal").classList.add("hidden"); el("settingsModal").classList.remove("flex");
-    syncAlertBtn(); restartPolling(); fetchLive();
-  });
-
-  function restartPolling() {
-    if (pollTimer) clearInterval(pollTimer);
-    pollTimer = setInterval(() => { if (!demoMode && apiUrl) fetchLive(); }, pollMs);
   }
 
+  function updateMapPadding() {
+    syncFloatingLegendPosition();
+    if (!map || !mapReady) return;
+    try {
+      if (window.innerWidth >= 768) {
+        const sheetEl = el("inspectorSheet");
+        const leftPad = sheetEl ? Math.round(sheetEl.getBoundingClientRect().right + 16) : 400;
+        map.setPadding({ top: 52, bottom: 32, left: leftPad, right: 72 });
+      } else {
+        const bot = sheetState === 0 ? 150 : (sheetState === 2 ? Math.round(window.innerHeight * 0.65) : Math.round(window.innerHeight * 0.45));
+        map.setPadding({ top: 96, bottom: bot, left: 16, right: 56 });
+      }
+    } catch (_) {}
+  }
+
+  function initMapSafe() {
+// ... existing code ... -->
+      window.addEventListener("resize", () => {
+        setTimeout(() => { if (map) map.resize(); updateMapPadding(); }, 150);
+      });
+      window.addEventListener("orientationchange", () => {
+        setTimeout(() => { if (map) map.resize(); updateMapPadding(); }, 320);
+      });
+    } catch (err) {
+      showToast("Map Error", (err && err.message) ? err.message : "WebGL unavailable", true);
+    }
+  }
+// ... existing code ... -->
   // ==================== BOOTSTRAP ====================
   el("osmCacheStat").textContent = `OSM: ${Object.keys(osmGridCache).length}`;
   syncAlertBtn();
   renderAlertLog();
   renderDayPills([]);
+  requestAnimationFrame(syncFloatingLegendPosition);
   initMapSafe();
   if (apiUrl) {
     el("lastUpdated").textContent = "Connecting...";
